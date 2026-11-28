@@ -1,6 +1,10 @@
 // The setup's window: Windows's own frame without its title bar (as the Model Depot window), a fixed size, and the
 // setup's page in WebView2. The page asks for what it needs with postMessage ({id, cmd, ...}); the answer comes back
 // with the same id, and the work under way reports with events ({event, ...}).
+//
+// For a silent run (Program.cs, --silent) the same window is small (600 x 206) and shows only the progress (the page's
+// ?update view): it opens without taking the focus, cannot be closed, starts the work once the page asks for it (or after
+// PageWaitMs without a page), and closes itself when the work ends. Without WebView2 the work runs with no window.
 using System;
 using System.Collections.Generic;
 using System.Drawing;
@@ -16,9 +20,18 @@ using Microsoft.Web.WebView2.WinForms;
 
 namespace ModelDepotSetup
 {
+    // A silent run's work, for the small window: it reports progress and returns the exit code.
+    sealed class SilentRun
+    {
+        public Func<Action<Dictionary<string, object>>, int> Work;
+        public Dictionary<string, object> Info;     // what the page shows: lang, version
+        public int Code = 1;
+        public bool Started;
+    }
+
     sealed class SetupForm : Form
     {
-        static readonly Size PageDip = new Size(900, 720);
+        const int PageWaitMs = 20000;
         static readonly Color Paper = Color.FromArgb(0xf3, 0xf3, 0xf2);
         const string Host = "setup.model-depot";
 
@@ -26,14 +39,20 @@ namespace ModelDepotSetup
         readonly JavaScriptSerializer json = new JavaScriptSerializer { MaxJsonLength = 16 << 20 };
         readonly Engine engine;
         readonly string uninstallTarget;     // the installation to remove; null when installing
+        readonly string temp;                // WebView2's loader and profile, and the resources the exe carries
+        readonly SilentRun silent;           // a silent run's work; null for the setup's own steps
+        readonly Size pageDip;
         CancellationTokenSource work;        // the install or removal under way
-        bool closing;                        // the page agreed to close
+        bool closing;                        // the page agreed to close (or, silent, the work ended)
 
-        public SetupForm(string exeDir, string uninstallTarget)
+        public SetupForm(string exeDir, string uninstallTarget, string temp, SilentRun silent = null)
         {
             this.uninstallTarget = uninstallTarget;
-            engine = new Engine(exeDir);
-            Text = uninstallTarget == null ? "Model Depot Setup" : "Model Depot";
+            this.temp = temp;
+            this.silent = silent;
+            pageDip = silent == null ? new Size(900, 720) : new Size(600, 206);
+            engine = new Engine(exeDir, temp) { Log = Program.Log };
+            Text = uninstallTarget == null && silent == null ? "Model Depot Setup" : "Model Depot";
             using (var res = typeof(SetupForm).Assembly.GetManifestResourceStream("ModelDepot.ico"))
                 if (res != null) Icon = new Icon(res);
             FormBorderStyle = FormBorderStyle.FixedSingle;
@@ -53,12 +72,12 @@ namespace ModelDepotSetup
         // screen, without taking the focus or a taskbar button; the page is driven over WebView2's debugging port.
         static readonly bool Hidden = Environment.GetEnvironmentVariable("MODEL_DEPOT_SETUP_HIDDEN") == "1";
 
-        protected override bool ShowWithoutActivation => Hidden;
+        protected override bool ShowWithoutActivation => Hidden || silent != null;
 
         protected override void OnHandleCreated(EventArgs e)
         {
             base.OnHandleCreated(e);
-            ClientSize = new Size(PageDip.Width * Dpi / 96, PageDip.Height * Dpi / 96);
+            ClientSize = new Size(pageDip.Width * Dpi / 96, pageDip.Height * Dpi / 96);
             if (Hidden)
             {
                 var all = SystemInformation.VirtualScreen;
@@ -92,7 +111,7 @@ namespace ModelDepotSetup
             if (m.Msg == WM_DPICHANGED)
             {
                 base.WndProc(ref m);
-                ClientSize = new Size(PageDip.Width * Dpi / 96, PageDip.Height * Dpi / 96);
+                ClientSize = new Size(pageDip.Width * Dpi / 96, pageDip.Height * Dpi / 96);
                 return;
             }
             base.WndProc(ref m);
@@ -105,9 +124,17 @@ namespace ModelDepotSetup
             try
             {
                 if (ui == null) throw new DirectoryNotFoundException("setup\\ui");
-                CoreWebView2Environment.SetLoaderDllFolderPath(Program.Temp);
-                var env = await CoreWebView2Environment.CreateAsync(null, Path.Combine(Program.Temp, "WebView2"));
+                CoreWebView2Environment.SetLoaderDllFolderPath(temp);
+                var env = await CoreWebView2Environment.CreateAsync(null, Path.Combine(temp, "WebView2"));
                 await web.EnsureCoreWebView2Async(env);
+            }
+            catch (Exception ex) when (silent != null)
+            {
+                // a silent run goes on without its window
+                Program.Log("no progress window: " + ex.Message);
+                Hide();
+                StartSilent();
+                return;
             }
             catch (WebView2RuntimeNotFoundException)
             {
@@ -140,12 +167,41 @@ namespace ModelDepotSetup
             core.WebMessageReceived += OnMessage;
             core.NavigationCompleted += (s, a) => web.Visible = true;
             core.NewWindowRequested += (s, a) => a.Handled = true;
-            core.Navigate("https://" + Host + "/index.html" + (uninstallTarget == null ? "" : "?uninstall=1"));
+            core.Navigate("https://" + Host + "/index.html" + (silent != null ? "?update=1" : uninstallTarget == null ? "" : "?uninstall=1"));
+            if (silent != null)
+            {
+                // a page that never asks still gets the work done
+                var wait = new System.Windows.Forms.Timer { Interval = PageWaitMs };
+                wait.Tick += (s, a) => { wait.Stop(); wait.Dispose(); if (!silent.Started) Program.Log("no page in the progress window"); StartSilent(); };
+                wait.Start();
+            }
         }
 
-        // The close button, Alt+F4: the page decides (it asks before stopping an installation under way).
+        // The silent work, once: on its own thread, its progress to the page; the window closes when it ends.
+        void StartSilent()
+        {
+            if (silent == null || silent.Started) return;
+            silent.Started = true;
+            Task.Run(() =>
+            {
+                try { silent.Code = silent.Work(Report); }
+                finally
+                {
+                    try { BeginInvoke((Action)(() => { closing = true; Close(); })); }
+                    catch (InvalidOperationException) { }
+                }
+            });
+        }
+
+        // The close button, Alt+F4: the page decides (it asks before stopping an installation under way). A silent run's
+        // window stays until its work ends (Windows shutting down ends it all the same).
         protected override void OnFormClosing(FormClosingEventArgs e)
         {
+            if (silent != null && !closing && e.CloseReason != CloseReason.WindowsShutDown)
+            {
+                e.Cancel = true;
+                return;
+            }
             if (!closing && e.CloseReason == CloseReason.UserClosing && web.CoreWebView2 != null)
             {
                 e.Cancel = true;
@@ -164,7 +220,7 @@ namespace ModelDepotSetup
             // uninstaller, its copy of itself (Program.cs) are removed a few seconds after it has exited.
             // WebView2's browser processes can hold the profile for some seconds after the window is gone: tried again
             // every second for half a minute.
-            var folders = new List<string> { Program.Temp };
+            var folders = new List<string> { temp };
             var exeDir = Path.GetDirectoryName(Application.ExecutablePath);
             if (uninstallTarget != null && string.Equals(Path.GetFileName(exeDir), "ModelDepotUninstall", StringComparison.OrdinalIgnoreCase))
                 folders.Add(exeDir);
@@ -226,7 +282,12 @@ namespace ModelDepotSetup
             switch (cmd)
             {
                 case "info":
+                    if (silent != null) return silent.Info;
                     return await Task.Run(() => uninstallTarget == null ? engine.Info() : engine.UninstallInfo(uninstallTarget));
+                case "run":
+                    if (silent != null && !silent.Started) Program.Log("progress window shown");
+                    StartSilent();
+                    return true;
                 case "check":
                     return await Task.Run(() => engine.Check(Arg(msg, "install"), Arg(msg, "library"), Arg(msg, "data"), Arg(msg, "comfy")));
                 case "comfy":
@@ -244,6 +305,9 @@ namespace ModelDepotSetup
                     return true;
                 case "open":
                     engine.OpenModelDepot(Arg(msg, "install"));
+                    return true;
+                case "download":
+                    engine.OpenComfyDownload();
                     return true;
                 case "window":
                     var action = Arg(msg, "action");

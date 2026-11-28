@@ -10,6 +10,7 @@ import { Library } from './library.js';
 import { renderInventory, stopInventory } from './inventory.js';
 import { renderSetup } from './setup.js';
 import { icon, setServerState } from './ui.js';
+import { onUpdates, setUpdatable, updatePlate } from './update.js';
 
 const shell = document.getElementById('shell');
 const nav = document.getElementById('top-nav');
@@ -24,6 +25,7 @@ let previewLang = false;    // the settings page shows a language that is not sa
 async function loadState() {
   state = await api('GET', '/api/ui/state');
   setServerState(state);
+  setUpdatable(state.updatable);
 }
 
 function route() {
@@ -44,6 +46,7 @@ function setTagline(count) {
 function drawNav(view) {
   const items = [];
   if (state && state.configured) {
+    items.push(updatePlate());       // a new version of Model Depot itself (the user's choice of the drafts, 2026-11-28)
     if (intake) items.push(intake.button);
     items.push(h('a', { class: 'icon-btn', href: '#/inventory', title: t('nav.inventory'), 'aria-label': t('nav.inventory'),
       'aria-current': view === 'inventory' ? 'page' : null }, icon('i-list')));
@@ -151,6 +154,7 @@ function draw() {
 }
 
 window.addEventListener('hashchange', draw);
+onUpdates(() => { if (shown) drawNav(shown); });
 window.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && shown === 'library' && /^#\/m\//.test(location.hash) && window.matchMedia('(max-width: 1180px)').matches
       && !document.querySelector('dialog[open]') && !(intake && intake.isOpen) && !document.querySelector('.dossier.editing')) {

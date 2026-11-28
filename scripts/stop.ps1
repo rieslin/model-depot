@@ -11,14 +11,13 @@ param([switch]$Quiet)
 $Silent = [bool]$Quiet
 
 # The Windows app (desktop\app\ModelDepot.exe) keeps an icon in the notification area; stopping Model Depot closes it
-# too. It is told through a named signal (see desktop\Program.cs), and ends without touching the server.
-$quitName = 'Local\ModelDepot.Desktop.Quit'
-if ($env:MODEL_DEPOT_PROFILE) { $quitName += '.' + $env:MODEL_DEPOT_PROFILE.Trim() }
-try {
-    $quit = [System.Threading.EventWaitHandle]::OpenExisting($quitName)
-    $null = $quit.Set()
-    $quit.Dispose()
-} catch { }
+# too. "--quit" makes the running window end without touching the server; with none running it ends at once. (Not with
+# "--offscreen": without "--data" that switch gives the run a temporary data folder of its own, so the signal would not
+# reach the window that runs.)
+$windowExe = Join-Path (Split-Path $PSScriptRoot -Parent) 'desktop\app\ModelDepot.exe'
+if (Test-Path -LiteralPath $windowExe) {
+    try { Start-Process -FilePath $windowExe -ArgumentList '--quit' -WindowStyle Hidden -Wait } catch { }
+}
 
 $info = Read-JsonFile $ServerInfo
 $url = Get-RunningUrl

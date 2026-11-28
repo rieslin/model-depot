@@ -9,6 +9,7 @@ import { mosaicOf, loadImage } from './mosaic.js';
 import { Dossier } from './dossier.js';
 import { maskFrom, pageSetting, levelName, icon, baseName, recall, remember, titleOf } from './ui.js';
 import { decode, snap, onScreen, pace } from './motion.js';
+import { inWindow, tellFamilies } from './desktop.js';
 
 // What the library lists: the models one picks to make an image, under three tabs (the user's choice, 2026-10-20: "the
 // library needs only base or Checkpoint models, LoRA and Embedding; the rest can be indexed but not shown"). A diffusion
@@ -543,14 +544,13 @@ export class Library {
   // The Windows app's loading screen walks down this index (desktop/loader-src): the window keeps the base models of
   // the whole library, as the index shows them unfiltered, for the next start.
   tellWindow() {
-    const view = window.chrome && window.chrome.webview;
-    if (!view || this.query || this.kind) return;
+    if (!inWindow || this.query || this.kind) return;
     const families = this.groups.filter((g) => g.family !== 'unknown')
       .map((g) => [familyCode(g.family), familyName(g.family), familyArch(g.family) || '']);
     const text = JSON.stringify(families);
     if (!families.length || text === this.told) return;
     this.told = text;
-    view.postMessage({ cmd: 'families', families });
+    tellFamilies(families);
   }
 
   // ---- where you are -------------------------------------------------------------------------------------------

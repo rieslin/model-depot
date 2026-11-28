@@ -1,0 +1,23 @@
+{
+  "contract": 1,
+  "_note": "What the page asks of the window (app-base kit). Model Depot's own work goes to its back end over HTTP (docs/接口约定.md), not through here.",
+  "reserved": [
+    "config.get",
+    "settings.get",
+    "settings.set",
+    "shell.window",
+    "shell.windowChanged",
+    "update.check",
+    "update.download",
+    "update.apply",
+    "update.state"
+  ],
+  "commands": {
+    "loader.setFamilies": {
+      "summary": "The base models the library lists, [[code, name, architecture], ...], kept for the loading screen of the next start",
+      "params": { "families": { "type": "array", "required": true } },
+      "side": "host"
+    }
+  },
+  "events": {}
+}

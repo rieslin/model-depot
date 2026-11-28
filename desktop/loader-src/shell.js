@@ -12,8 +12,8 @@
    The window calls LOADER.ready() once the program answers, waits LOADER.EXIT seconds (the promise ready() returns
    ends with the last frame; the page also posts {cmd: "handed"} then), and shows the program's page in its place.
    LOADER.fail(message, html) stops on the failure note.
-   The sentences come in LOADER_WORDS: the window's language ("lang") and every sentence of scripts\launcher-strings.json
-   in it, by key (the draft page reads them from the same file, make.py --draft). */
+   The sentences come in LOADER_WORDS: the window's language ("lang") and the strings "loader.<word>" of
+   strings\<language>\window.json in it, by word (the draft page reads them from the same files, make.py --draft). */
 (() => {
   const q = new URLSearchParams(location.search);
   const root = document.documentElement;

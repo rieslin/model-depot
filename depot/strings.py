@@ -4,7 +4,7 @@ The page fetches this table (/api/ui/strings); the server uses it for the senten
 the request names with the X-Lang header.
 
 Register: both columns are written as a professional application writes its interface. Chinese is formal written
-Chinese (labels are noun phrases, buttons are verbs, no second person, nothing chatty), with ComfyUI's official
+Chinese (worded as professional software in the field words it, no second person, nothing chatty), with ComfyUI's official
 Chinese terms (基础模型, 扩散模型, 文本编码器, 放大模型). English follows civitai's and ComfyUI's own terms (Checkpoint,
 LoRA, Base Model, Trigger Words) and is written directly, not translated from the Chinese. The wording of the two
 pages built so far is working text: the final wording comes with the design mockups.
@@ -349,6 +349,32 @@ STRINGS = {
     "setup.saving": ("正在保存…", "Saving…"),
     "setup.save_first": ("保存并开始扫描", "Save and start scanning"),
     "setup.save": ("保存", "Save"),
+    # the program's own updates, in the Windows app (web/js/update.js; the user's choice of the drafts, 2026-11-28)
+    "upd.title": ("程序更新", "Updates"),
+    "upd.mode_notify": ("有新版本时提示", "Notify when a new version is available"),
+    "upd.mode_auto": ("自动下载，退出时安装", "Download automatically and install on exit"),
+    "upd.mode_off": ("不自动检查", "Don't check automatically"),
+    "upd.current": ("当前版本", "Current version"),
+    "upd.newer": ("新版本", "New version"),
+    "upd.check": ("检查更新", "Check for updates"),
+    "upd.download": ("下载", "Download"),
+    "upd.apply": ("重新启动并更新", "Restart and update"),
+    "upd.retry": ("重试", "Retry"),
+    "upd.checking": ("正在检查更新", "Checking for updates"),
+    "upd.latest": ("已是最新版本。", "Model Depot is up to date."),
+    "upd.downloading": ("正在下载", "Downloading"),
+    "upd.ready": ("新版本已下载，重新启动后完成更新。", "The new version is downloaded. Restart to finish updating."),
+    "upd.installing": ("正在安装更新", "Installing the update"),
+    "upd.updated": ("已更新到 {version}。", "Updated to {version}."),
+    "upd.failed_install": ("更新到 {version} 未能完成，Model Depot 仍为 {current}。可重试，或运行完整安装包。",
+                           "The update to {version} did not complete; Model Depot is still {current}. Retry, or run the full installer."),
+    "upd.failed_network": ("无法连接更新服务器。", "Could not reach the update server."),
+    "upd.failed_manifest": ("更新信息无法读取。", "The update information could not be read."),
+    "upd.failed_verify": ("下载的文件未通过校验，已删除。", "A downloaded file failed its check and was deleted."),
+    "upd.failed_disk": ("文件无法写入，或磁盘空间不足。", "The files could not be written, or the disk is full."),
+    "upd.failed_other": ("更新未能完成。", "The update did not complete."),
+    "upd.plate_new": ("新版本", "New version"),
+    "upd.plate_failed": ("更新未完成", "Update incomplete"),
 
     # ---- inventory ------------------------------------------------------------------------------------------------
     "inv.title": ("模型清单", "Inventory"),

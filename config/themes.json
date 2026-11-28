@@ -1,0 +1,19 @@
+{
+  "themes": [
+    {
+      "id": "light",
+      "scheme": "light",
+      "label": "theme.light",
+      "window": {
+        "ground": "#e7e8e7",
+        "chrome": "#f3f3f2",
+        "chrome_text": "#161718"
+      }
+    }
+  ],
+  "follow_system": {
+    "light": "light",
+    "dark": "light"
+  },
+  "default": "light"
+}

@@ -4,7 +4,11 @@ but no .NET SDK (the SDK build is `dotnet build desktop\\ModelDepot.csproj -c Re
     python installer\\compile.py desktop      the window around the page: desktop\\app\\ModelDepot.exe
     python installer\\compile.py setup        the setup: installer\\setup\\bin\\ModelDepotSetup.exe
 
-The compiler's path is "csc" in installer\\build.local.json. Both target .NET Framework 4.8, which Windows 10 and 11
+    --settings <file>   another build.local.json (the default is the one beside this script)
+    --manifest <file>   setup only: the package's manifest.json, carried by the setup (installer\\build.py passes it)
+
+The compiler's path is "csc" in installer\\build.local.json. The setup also carries 7-Zip's standalone program
+("sevenzip") and its own page, so that it installs an update in parts with nothing beside it. Both target .NET Framework 4.8, which Windows 10 and 11
 have, and reference the framework's own assemblies and the two WebView2 assemblies kept in desktop\\app.
 """
 import json
@@ -14,6 +18,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import zipfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(HERE)
@@ -24,8 +29,8 @@ FRAMEWORK = ["System.dll", "System.Core.dll", "System.Drawing.dll", "System.Wind
              "System.IO.Compression.FileSystem.dll"]
 
 
-def settings():
-    with open(os.path.join(HERE, "build.local.json"), encoding="utf-8-sig") as f:
+def settings(path=None):
+    with open(path or os.path.join(HERE, "build.local.json"), encoding="utf-8-sig") as f:
         s = json.load(f)
     if not s.get("csc") or not os.path.isfile(s["csc"]):
         sys.exit("build.local.json: csc must name the C# compiler (Build Tools: MSBuild\\Current\\Bin\\Roslyn\\csc.exe)")
@@ -69,7 +74,8 @@ def compile_exe(csc, sources, out, icon, manifest, resources=(), references=(), 
 
 
 def desktop(s):
-    sources = sorted(os.path.join(DESKTOP, n) for n in os.listdir(DESKTOP) if n.endswith(".cs"))
+    # the window's own code and the app-base kernel copied into desktop\kit (kit.lock.json)
+    sources = [os.path.join(d, n) for d in (DESKTOP, os.path.join(DESKTOP, "kit")) for n in sorted(os.listdir(d)) if n.endswith(".cs")]
     out = os.path.join(DESKTOP, "app", "ModelDepot.exe")
     compile_exe(s["csc"], sources, out, os.path.join(DESKTOP, "ModelDepot.ico"), os.path.join(DESKTOP, "app.manifest"),
                 resources=[(os.path.join(DESKTOP, "ModelDepot.ico"), "ModelDepot.ico")], references=WEBVIEW,
@@ -77,17 +83,58 @@ def desktop(s):
     shutil.copyfile(os.path.join(DESKTOP, "App.config"), out + ".config")
 
 
-def setup(s):
+def setup_page(zip_path):
+    """The setup's page as one zip: installer\\setup\\ui with Model Depot's own style sheet and fonts, as build.py stages it."""
+    with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as z:
+        ui = os.path.join(HERE, "setup", "ui")
+        for name in sorted(os.listdir(ui)):
+            z.write(os.path.join(ui, name), name)
+        z.write(os.path.join(REPO, "web", "app.css"), "app.css")
+        fonts = os.path.join(REPO, "web", "fonts")
+        for name in sorted(os.listdir(fonts)):
+            z.write(os.path.join(fonts, name), "fonts/" + name)
+
+
+def setup(s, manifest=None):
     src = os.path.join(HERE, "setup")
     sources = sorted(os.path.join(src, n) for n in os.listdir(src) if n.endswith(".cs"))
-    # the two WebView2 assemblies and the native loader travel inside the exe (Program.cs unpacks them)
+    if not s.get("sevenzip") or not os.path.isfile(s["sevenzip"]):
+        sys.exit("build.local.json: sevenzip must name 7-Zip's standalone 7za.exe")
+    work = tempfile.mkdtemp()
+    page = os.path.join(work, "ui.zip")
+    setup_page(page)
+    # the two WebView2 assemblies and the native loader travel inside the exe (Program.cs unpacks them), and what an
+    # update in parts needs without the package beside it (Engine.cs): 7-Zip, the page and the manifest
     resources = [(os.path.join(DESKTOP, "ModelDepot.ico"), "ModelDepot.ico")]
     resources += [(p, os.path.basename(p)) for p in WEBVIEW + [os.path.join(DESKTOP, "app", "WebView2Loader.dll")]]
-    compile_exe(s["csc"], sources, os.path.join(src, "bin", "ModelDepotSetup.exe"), os.path.join(DESKTOP, "ModelDepot.ico"),
-                os.path.join(src, "app.manifest"), resources=resources, references=WEBVIEW, title="Model Depot Setup")
+    resources += [(s["sevenzip"], "7za.exe"), (page, "ui.zip")]
+    if manifest:
+        resources.append((manifest, "manifest.json"))
+    try:
+        compile_exe(s["csc"], sources, os.path.join(src, "bin", "ModelDepotSetup.exe"), os.path.join(DESKTOP, "ModelDepot.ico"),
+                    os.path.join(src, "app.manifest"), resources=resources, references=WEBVIEW, title="Model Depot Setup")
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+
+
+def main(argv):
+    args, options = [], {}
+    i = 0
+    while i < len(argv):
+        if argv[i] in ("--settings", "--manifest") and i + 1 < len(argv):
+            options[argv[i][2:]] = argv[i + 1]
+            i += 2
+        else:
+            args.append(argv[i])
+            i += 1
+    if len(args) != 1 or args[0] not in ("desktop", "setup") or ("manifest" in options and args[0] != "setup"):
+        sys.exit(__doc__)
+    s = settings(options.get("settings"))
+    if args[0] == "desktop":
+        desktop(s)
+    else:
+        setup(s, options.get("manifest"))
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 2 or sys.argv[1] not in ("desktop", "setup"):
-        sys.exit(__doc__)
-    {"desktop": desktop, "setup": setup}[sys.argv[1]](settings())
+    main(sys.argv[1:])

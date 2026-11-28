@@ -67,22 +67,19 @@ body { background: var(--paper); }
 .su-actions .btn { min-width: 108px; min-height: 42px; }
 .btn:disabled { opacity: 0.4; cursor: not-allowed; }
 
-/* the ComfyUI step: the version rows of the download drawer as two choices; the chosen existing ComfyUI opens a stock
-   panel under its row with its facts and the custom nodes it lacks */
+/* the ComfyUI step: the download drawer's version row, alone and without its box; the ComfyUI chosen opens a stock panel
+   under it with its facts and the custom nodes it lacks; none found, the row holds the download page and the picker */
 .ch-choices { display: grid; margin-top: 4px; }
-.ch-choices .choice { grid-template-columns: 16px minmax(0, 1fr) auto; min-height: 56px; cursor: pointer; }
-.ch-choices .choice:not(.off):not(.on):hover { background: var(--row-hover); }
-.ch-choices .choice:focus-visible { outline: 2px solid var(--ink); outline-offset: -1px; }
+.ch-choices .choice { grid-template-columns: minmax(0, 1fr) auto; min-height: 56px; cursor: default; }
 .ch-choices .ch-title { display: block; font-size: 14px; font-weight: 700; }
 .ch-choices .ch-note { display: block; margin-top: 3px; font-size: 12.5px; color: var(--ink-3); overflow-wrap: anywhere; }
-.ch-choices .size { font: 600 13px/1 var(--display); letter-spacing: 0.06em; color: var(--ink-2); white-space: nowrap; }
-.ch-choices .choice.off { cursor: default; }
-.ch-choices .choice.off .ch-title { color: var(--ink-3); }
-.ch-choices .choice.off .box { border-color: var(--ink-4); }
-.ch-group + .choice { border-top: 0; }
+.ch-choices .ch-none .ch-title { color: var(--ink-2); }
+.ch-btns { display: flex; gap: 8px; }
 .ch-btn { min-width: 0; min-height: 32px; padding: 4px 14px; font-size: 13px; }
-.ch-problem { margin: 0; padding: 6px 12px 6px 38px; border: 1px solid var(--rule); border-top: 0; background: var(--stock); }
-.ch-detail { padding: 2px 12px 12px 38px; border: 1px solid var(--rule); border-top: 0; background: var(--stock); }
+.ch-ext { display: inline-flex; align-items: center; gap: 6px; }
+.ch-ext svg.i { width: 13px; height: 13px; }
+.ch-problem { margin: 0; padding: 6px 12px; border: 1px solid var(--rule); border-top: 0; background: var(--stock); }
+.ch-detail { padding: 2px 12px 12px; border: 1px solid var(--rule); border-top: 0; background: var(--stock); }
 .ch-detail .facts { margin-top: 8px; }
 .ch-missing { margin-top: 10px; }
 .ch-missing .su-list { margin-top: 0; background: var(--paper); }
@@ -93,3 +90,20 @@ body { background: var(--paper); }
 
 dialog.confirm.ask { width: min(440px, 92vw); }
 dialog.confirm .confirm-actions .btn { min-height: 42px; }
+
+/* ?update: the small window of a silent update, 600 x 206 (SetupForm.cs). Only the block head and the progress: the
+   head says UPDATE and the share done and moves the window; minimizing is the one button. */
+.upd .win { grid-template-rows: auto minmax(0, 1fr); }
+.upd .win > .top, .upd .su-steps, .upd .su-actions { display: none; }
+.upd .su-head { position: relative; padding: 18px 26px 16px; -webkit-app-region: drag; app-region: drag; }
+.upd .su-head h1, .upd .su-head .count { font-size: 40px; }
+.upd .su-head .count { margin-left: 16px; padding-left: 26px; }
+.upd .su-head .meta { margin-top: 12px; }
+.upd-min { position: absolute; top: 0; right: 0; display: grid; place-items: center; width: 46px; height: 40px; padding: 0; border: 0;
+  background: transparent; color: var(--on-block-2); -webkit-app-region: no-drag; app-region: no-drag; }
+.upd-min:hover { background: var(--block-lit); color: var(--on-block); }
+.upd-min svg.i { width: 14px; height: 14px; }
+.upd .su-body { padding: 18px 26px 0; overflow: hidden; }
+.upd-line { font-size: 13.5px; color: var(--ink); }
+.upd .su-gauge { margin: 9px 0 10px; }
+.upd .su-body .facts { margin-top: 0; }

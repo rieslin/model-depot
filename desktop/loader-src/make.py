@@ -2,8 +2,8 @@
 of four drafts, 2026-10-08) into one self-contained page, desktop/loader.html: the fonts (fonts.css, made by fonts.py),
 the shared frame (shell.css, shell.html, shell.js) and the page itself (loader.src.html), without the draft controls
 and the comments, with the base models it shows before the library was ever shown (from depot/catalog/families.json).
-The window reads that file when it starts (MainForm.cs, ShowLoader) and gives it its sentences
-(scripts/launcher-strings.json, in LOADER_WORDS).
+The window reads that file when it starts (ModelDepotProduct.cs, ShowLoader) and gives it its sentences
+(the strings "loader.<word>" of strings/<language>/window.json, in LOADER_WORDS).
 
     python desktop/loader-src/make.py           writes desktop/loader.html
     python desktop/loader-src/make.py --draft   also writes loader-draft.html here, with the draft controls (ready,
@@ -53,11 +53,17 @@ def default_families():
     return rows
 
 
+def loader_words(lang):
+    """The loading screen's words in one language: the strings "loader.<word>" of strings/<lang>/window.json."""
+    table = json.loads((REPO / "strings" / lang / "window.json").read_text(encoding="utf-8"))
+    return {k[len("loader."):]: v for k, v in table.items() if k.startswith("loader.")}
+
+
 def draft_words():
     """What the window gives the page, for a browser: the sentences in the language of the address, a sample log."""
-    rows = json.loads((REPO / "scripts" / "launcher-strings.json").read_text(encoding="utf-8"))
+    rows = {"zh": loader_words("zh-CN"), "en": loader_words("en")}
     return ('<script>(() => { const rows = %s; const en = new URLSearchParams(location.search).get("lang") === "en";'
-            ' const words = { lang: en ? "en" : "zh" }; for (const k in rows) words[k] = rows[k][en ? 1 : 0];'
+            ' const words = Object.assign({ lang: en ? "en" : "zh" }, rows[en ? "en" : "zh"]);'
             ' window.LOADER_WORDS = words; window.LOADER_SAMPLE_LOG = %s; })();</script>' % (in_script(rows), in_script(DRAFT_LOG)))
 
 

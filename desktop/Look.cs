@@ -48,6 +48,11 @@ namespace ModelDepot
 
         [DllImport("user32.dll")] static extern IntPtr MonitorFromPoint(Point pt, uint flags);
         [DllImport("shcore.dll")] static extern int GetDpiForMonitor(IntPtr monitor, int type, out uint dpiX, out uint dpiY);
+        [DllImport("user32.dll")] static extern uint GetDpiForWindow(IntPtr hwnd);
+
+        // The scale of the screen a window is on, asked of Windows as the kernel does: on the kernel's window a form's
+        // DeviceDpi was seen at 100% on a 175% screen, and the exit question came out a third of its size.
+        public static int DpiOf(Form window) => window.IsHandleCreated ? (int)GetDpiForWindow(window.Handle) : DpiAtCursor();
 
         // The scale of the screen under the pointer (where a menu or a question from the notification area appears).
         public static int DpiAtCursor()
@@ -400,7 +405,7 @@ namespace ModelDepot
         static DialogResult Show(Form owner, string title, string body, string[] labels)
         {
             bool shown = owner != null && owner.Visible && owner.WindowState != FormWindowState.Minimized;
-            int dpi = shown ? owner.DeviceDpi : Look.DpiAtCursor();
+            int dpi = shown ? Look.DpiOf(owner) : Look.DpiAtCursor();
             using (var d = new DepotDialog(title, body, labels, dpi))
             {
                 var area = shown ? owner.Bounds : Screen.FromPoint(Cursor.Position).WorkingArea;

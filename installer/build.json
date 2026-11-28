@@ -1,5 +1,5 @@
 {
-  "_about": "What the Windows package holds and the product's own values, the same on every computer (installer\\build.py reads it; the paths of the computer that builds are in build.local.json). product: written into setup\\manifest.json as it stands, for the setup (Engine.cs) and its page (setup.js): app_folder, the folder an installation goes into; inbox_folder, the folder beside the package and in the installation for model files to sort (named so that nobody takes it for ComfyUI's models folder); workflow_folder, the folder of an existing ComfyUI's workflow list the workflows go into; min_driver, the oldest NVIDIA driver (PyTorch cu130 and llama.cpp's CUDA 13 build both need 580); min_gpu, the oldest NVIDIA cards, as the setup's sentences name them; launchers, a portable ComfyUI's launch scripts, the first that exists starting it; custom_nodes, the custom nodes that ship (folder: about [Chinese, English], what the setup shows of one missing from an existing ComfyUI; why, the reason it ships), every other one is left out and a user adds it through ComfyUI's manager; bundled_models, the folders of the bundled ComfyUI's model library that ship (build.local.json may name others). app: the repository's files the installed program needs (path prefixes, single files). package_licenses: the license files beside the setup. vc_runtime: the Visual C++ runtime files PyTorch and llama.cpp link against, taken from System32 and put beside the programs that load them (Microsoft lets them be shipped with an application); required, those without which the build stops. python_leave_out: what of the program's site-packages stays home. official_workflows: [ComfyUI template, name in the workflow list], the default workflows; templates: where the templates are in a portable ComfyUI. comfyui: what of the developer's ComfyUI stays home, its user's own files: leave_out_app_folders and leave_out_app_files under its ComfyUI folder, leave_out_folders under the portable root, leave_out_names (folder names anywhere), leave_out_files (file patterns anywhere); empty_folders, the working folders that ship empty; user_files, the files of its user folder that ship; manager_update_policy, what ComfyUI's manager is told to follow. comfyui_pip: packages replaced in the copied ComfyUI (build.local.json may name others).",
+  "_about": "What the Windows package holds and the product's own values, the same on every computer (installer\\build.py reads it; the paths of the computer that builds are in build.local.json). The package carries no ComfyUI: Model Depot works with one on the computer. product: written into setup\\manifest.json as it stands, for the setup (Engine.cs) and its page (setup.js): app_folder, the folder an installation goes into; inbox_folder, the folder beside the package and in the installation for model files to sort (named so that nobody takes it for ComfyUI's models folder); workflow_folder, the folder of the ComfyUI's workflow list the workflows go into; min_driver, the oldest NVIDIA driver (llama.cpp's CUDA 13 build needs 580); min_gpu, the oldest NVIDIA cards, as the setup's sentences name them; launchers, a portable ComfyUI's launch scripts, read for where it keeps its models; custom_nodes, the custom nodes the workflows use (folder: about [Chinese, English], what the setup shows of one missing from the ComfyUI; why, the reason it is listed); comfyui_download, ComfyUI's official page for its portable package (language: address), which the setup opens when it finds no ComfyUI; comfyui_places, where the desktop apps keep what the setup reads to find their ComfyUI (environment variables and {documents} expanded): desktop_config and desktop_program, the earlier ComfyUI Desktop app's config.json (its basePath) and program folder (Comfy-Org/desktop, archived), launcher_installs and launcher_settings, the Comfy Desktop launcher's list of builds and its settings (Comfy-Org/Comfy-Desktop, src/main/installations.ts and settings.ts). app: the repository's files the installed program needs (path prefixes, single files). package_licenses: the license files beside the setup. vc_runtime: the Visual C++ runtime files llama.cpp links against, taken from System32 and put beside the program (Microsoft lets them be shipped with an application); required, those without which the build stops. python_leave_out: what of the program's site-packages stays home. official_workflows: [ComfyUI template, name in the workflow list], the default workflows; templates: where the templates are in a portable ComfyUI (build.local.json's comfyui: the ComfyUI the workflows, and the ComfyUI version they are made for, are taken from). update: the window's update in parts (build.py writes output\\update): channel, the update manifest's channel (the window's shell.update.channel); urls, the folders the update files are downloaded from, written into latest.json (build.local.json may name update_urls for a check); part_floors, the least size of each part's archive that installer\\publish_update.py publishes (a part far smaller than ever is a broken build; the setup's own floor is product.json's release.size_floor).",
   "product": {
     "app_folder": "Model Depot",
     "publisher": "ZEUS INSiGHTS",
@@ -30,12 +30,21 @@
         "why": "pose, depth and line preprocessing for ControlNet"
       }
     },
-    "bundled_models": ["taggers/pixai-tagger-v1.0"]
+    "comfyui_download": {
+      "zh": "https://docs.comfy.org/zh/installation/comfyui_portable_windows",
+      "en": "https://docs.comfy.org/installation/comfyui_portable_windows"
+    },
+    "comfyui_places": {
+      "desktop_config": "%APPDATA%\\ComfyUI\\config.json",
+      "desktop_program": "%LOCALAPPDATA%\\Programs\\ComfyUI\\resources\\ComfyUI",
+      "launcher_installs": "%APPDATA%\\Comfy Desktop\\installations.json",
+      "launcher_settings": "%APPDATA%\\Comfy Desktop\\settings.json"
+    }
   },
   "app": {
-    "prefixes": ["depot/", "web/", "scripts/", "desktop/app/"],
+    "prefixes": ["depot/", "web/", "scripts/", "desktop/app/", "config/", "strings/"],
     "files": ["run.py", "requirements.txt", "README.md", "README.zh-CN.md", "LICENSE", "THIRD-PARTY-NOTICES.md",
-              "desktop/loader.html", "Start.cmd", "Stop.cmd", "启动.cmd", "停止.cmd"]
+              "desktop/loader.html", "desktop/ModelDepot.ico", "Start.cmd", "Stop.cmd", "启动.cmd", "停止.cmd"]
   },
   "package_licenses": ["LICENSE", "THIRD-PARTY-NOTICES.md"],
   "vc_runtime": {
@@ -53,16 +62,9 @@
     ["image_anima_base_v1.json", "Anima Base v1 - Text to Image.json"]
   ],
   "templates": "python_embeded\\Lib\\site-packages\\comfyui_workflow_templates_json\\templates",
-  "comfyui": {
-    "leave_out_app_folders": ["models", "input", "output", "temp", "user"],
-    "leave_out_app_files": ["extra_model_paths.yaml", "custom_nodes\\was-node-suite-comfyui\\was_suite_config.json",
-                            "custom_nodes\\ComfyUI-Impact-Pack\\impact-pack.ini"],
-    "leave_out_folders": ["ComfyUI\\custom_nodes\\.disabled", ".app_activity"],
-    "leave_out_names": ["before-update-*", "__pycache__"],
-    "leave_out_files": ["*.pyc", "*.log"],
-    "empty_folders": ["input", "output", "temp", "models"],
-    "user_files": ["default\\ComfyUI-Impact-Subpack\\model-whitelist.txt", "__manager\\channels.list"],
-    "manager_update_policy": "stable-comfyui"
-  },
-  "comfyui_pip": ["numba==0.68.0", "llvmlite==0.50.0"]
+  "update": {
+    "channel": "stable",
+    "urls": ["https://updates.stm331.com/model-depot/"],
+    "part_floors": {"app": 300000, "python": 5000000, "llm": 100000000, "workflows": 10000}
+  }
 }

@@ -9,12 +9,20 @@
 //   Model Inbox\            model files to sort into the library once Model Depot runs (the manifest's
 //                           product.inbox_folder; "models" before 0.6.2)
 //
-// Installed (docs\安装包对接说明.md): <install>\app, python, llm\llama.cpp, ComfyUI, models, data,
-// uninstall; the model library where the user chose. With a portable ComfyUI already on the computer, that one is used
-// instead of the bundled copy: nothing of it changes but the workflows added in a "Model Depot" folder of its workflow
-// list and the bundled models its library lacks. The places are kept in <install>\app\install.json and under
-// HKCU\Software\Model Depot; Windows's list of programs finds the uninstaller under HKCU\...\Uninstall\ModelDepot.
-// Everything is for the user who runs the setup: no administrator rights.
+// Installed (docs\安装包对接说明.md): <install>\app, python, llm\llama.cpp, data, Model Inbox, uninstall. The package
+// carries no ComfyUI: Model Depot works with one already on the computer (the "ComfyUI Model Depot works with" section),
+// of which nothing changes but the workflows added in a "Model Depot" folder of its workflow list; its models folder is
+// the model library. An installation an earlier package gave a ComfyUI of its own (<install>\ComfyUI) keeps it as it is.
+// The places are kept in <install>\app\install.json and under HKCU\Software\Model Depot; Windows's list of programs
+// finds the uninstaller under HKCU\...\Uninstall\ModelDepot. Everything is for the user who runs the setup: no
+// administrator rights.
+//
+// install.json also holds the installed-parts record the window reads for updates in parts (its config's
+// shell.update.parts_file; app-base 04 section 6): "parts": {part: part_version, ...}. An update in parts runs this exe
+// from the window's updates folder with the parts the window downloaded and update.json, their list (InstallParts).
+//
+// The exe carries what it needs without the package beside it: the manifest, 7-Zip's standalone program and the page
+// (resources manifest.json, 7za.exe and ui.zip, put in by installer\compile.py); files beside it come first.
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -31,8 +39,20 @@ namespace ModelDepotSetup
 {
     sealed class Engine
     {
-        const string RegKey = @"Software\Model Depot";
-        const string UninstallKey = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\ModelDepot";
+        // For checks, a test installation that leaves this computer's own one alone: its registration under another key
+        // of HKCU (MODEL_DEPOT_SETUP_REGISTRY), its shortcuts in another folder (MODEL_DEPOT_SETUP_SHELL), and the
+        // arguments Model Depot is opened and asked to quit with (MODEL_DEPOT_SETUP_OPEN_ARGS: --offscreen --data <folder>).
+        static readonly string TestRegistry = Environment.GetEnvironmentVariable("MODEL_DEPOT_SETUP_REGISTRY");
+        static readonly string TestShell = Environment.GetEnvironmentVariable("MODEL_DEPOT_SETUP_SHELL");
+        static string AppArgs => (Environment.GetEnvironmentVariable("MODEL_DEPOT_SETUP_OPEN_ARGS") ?? "").Trim();
+        static string RegKey => string.IsNullOrEmpty(TestRegistry) ? @"Software\Model Depot" : TestRegistry + @"\App";
+        static string UninstallKey => string.IsNullOrEmpty(TestRegistry) ? @"Software\Microsoft\Windows\CurrentVersion\Uninstall\ModelDepot" : TestRegistry + @"\Uninstall";
+        static string DesktopFolder => string.IsNullOrEmpty(TestShell) ? Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory) : Path.Combine(TestShell, "Desktop");
+        // How long the setup waits for the programs of an installation to end once asked to (the window's own --quit waits
+        // up to its shell.quit_wait_ms first).
+        const int StopWaitMs = 60000;
+        const int StopAgainMs = 5000;   // and asks the back end to stop again this often while it still runs
+        const int QuietMs = 5000;       // nothing of the installation running for this long: it has ended
         // what removing the program leaves: the user's models, pictures, inputs and saved workflows (and, in
         // custom_nodes, the custom nodes other programs or the user put there: only the setup's own are removed)
         static readonly string[] ComfyKept = { "models", "user", "output", "input", "custom_nodes" };
@@ -47,16 +67,49 @@ namespace ModelDepotSetup
         // library and the data folder go unless the user puts them elsewhere. The page is told it too.
         static readonly string LibraryUnderInstall = Path.Combine("ComfyUI", "ComfyUI", "models");
         const string DataUnderInstall = "data";
-        // ComfyUI's own default port (its --port), for a launcher that names none.
-        const int ComfyDefaultPort = 8188;
 
         readonly string exeDir;
         readonly JavaScriptSerializer json = new JavaScriptSerializer { MaxJsonLength = 16 << 20 };
         Dictionary<string, object> manifest;
 
-        public Engine(string exeDir) { this.exeDir = exeDir; }
+        public Engine(string exeDir, string scratch)
+        {
+            this.exeDir = exeDir;
+            this.scratch = scratch;
+        }
+
+        readonly string scratch;        // where the resources the exe carries are unpacked (a temporary folder)
+
+        // A line for the setup's log (Program.cs); nothing by default.
+        public Action<string> Log = _ => { };
 
         string Payload => Path.Combine(exeDir, "setup");
+
+        static Stream Resource(string name) => typeof(Engine).Assembly.GetManifestResourceStream(name);
+
+        // A resource the exe carries, as a file in the scratch folder.
+        string Unpacked(string name)
+        {
+            var path = Path.Combine(scratch, name);
+            if (File.Exists(path)) return path;
+            using (var res = Resource(name))
+            {
+                if (res == null) throw new SetupProblem("no_payload", name);
+                Directory.CreateDirectory(scratch);
+                using (var file = File.Create(path)) res.CopyTo(file);
+            }
+            return path;
+        }
+
+        // 7-Zip's standalone program: the package's, else the one the exe carries.
+        string SevenZip
+        {
+            get
+            {
+                var beside = Path.Combine(Payload, "7za.exe");
+                return File.Exists(beside) ? beside : Unpacked("7za.exe");
+            }
+        }
 
         public string UiFolder
         {
@@ -64,12 +117,29 @@ namespace ModelDepotSetup
             {
                 foreach (var dir in new[] { Path.Combine(exeDir, "setup", "ui"), Path.Combine(exeDir, "ui") })
                     if (File.Exists(Path.Combine(dir, "index.html"))) return dir;
-                return null;
+                var carried = Path.Combine(scratch, "ui");
+                if (File.Exists(Path.Combine(carried, "index.html"))) return carried;
+                using (var res = Resource("ui.zip"))
+                {
+                    if (res == null) return null;
+                    using (var zip = new System.IO.Compression.ZipArchive(res, System.IO.Compression.ZipArchiveMode.Read))
+                        foreach (var entry in zip.Entries)
+                        {
+                            if (entry.Name.Length == 0) continue;
+                            var to = Path.GetFullPath(Path.Combine(carried, entry.FullName));
+                            if (!to.StartsWith(Path.GetFullPath(carried) + "\\", StringComparison.OrdinalIgnoreCase)) continue;
+                            Directory.CreateDirectory(Path.GetDirectoryName(to));
+                            using (var from = entry.Open())
+                            using (var file = File.Create(to)) from.CopyTo(file);
+                        }
+                }
+                return File.Exists(Path.Combine(carried, "index.html")) ? carried : null;
             }
         }
 
         static string Lang => CultureInfo.CurrentUICulture.Name.StartsWith("zh", StringComparison.OrdinalIgnoreCase) ? "zh" : "en";
 
+        // The package's manifest beside the exe, else the one the exe carries (the same, put in when the package was built).
         Dictionary<string, object> Manifest
         {
             get
@@ -77,12 +147,21 @@ namespace ModelDepotSetup
                 if (manifest == null)
                 {
                     var path = Path.Combine(Payload, "manifest.json");
-                    if (!File.Exists(path)) throw new SetupProblem("no_payload", Payload);
-                    manifest = json.Deserialize<Dictionary<string, object>>(File.ReadAllText(path, Encoding.UTF8));
+                    string text;
+                    if (File.Exists(path)) text = File.ReadAllText(path, Encoding.UTF8);
+                    else
+                        using (var res = Resource("manifest.json"))
+                        {
+                            if (res == null) throw new SetupProblem("no_payload", path);
+                            using (var reader = new StreamReader(res, Encoding.UTF8)) text = reader.ReadToEnd();
+                        }
+                    manifest = json.Deserialize<Dictionary<string, object>>(text);
                 }
                 return manifest;
             }
         }
+
+        public string Version => (string)Manifest["version"];
 
         List<Dictionary<string, object>> Parts => ((System.Collections.ArrayList)Manifest["parts"]).Cast<Dictionary<string, object>>().ToList();
 
@@ -122,7 +201,7 @@ namespace ModelDepotSetup
                 { "parts", parts }, { "bytes", BytesOf(t => true) }, { "defaults", defaults }, { "gpu", Graphics(MinDriver) },
                 { "inbox", Inbox(packageInbox, ModelExtensions) },
                 { "upgrade", existing != null },
-                { "comfy", new Dictionary<string, object> { { "found", FindComfy(existing) }, { "own", existing == null || OwnComfy(existing) } } },
+                { "comfy", new Dictionary<string, object> { { "found", FindComfy(existing) } } },
                 { "product", Product },
                 { "layout", new Dictionary<string, object> { { "library", LibraryUnderInstall }, { "data", DataUnderInstall } } },
             };
@@ -164,33 +243,145 @@ namespace ModelDepotSetup
             catch { return path ?? ""; }
         }
 
-        static bool OwnComfy(Dictionary<string, object> existing) =>
-            string.Equals(Norm((string)existing["comfy"]), Norm(Path.Combine((string)existing["install"], "ComfyUI")), StringComparison.OrdinalIgnoreCase);
-
-        // ---- a ComfyUI already on the computer ---------------------------------------------------------------------------
-        // A portable ComfyUI: <root>\ComfyUI\folder_paths.py (what Model Depot itself looks for, depot\comfy.py) beside
-        // <root>\python_embeded\python.exe. Its ComfyUI folder, picked by hand, stands for the same one.
-        static string PortableRoot(string folder)
+        // ---- the ComfyUI Model Depot works with --------------------------------------------------------------------------
+        // The package carries no ComfyUI: Model Depot works with one on the computer, in any of its forms (Model Depot
+        // itself reads them all, depot\comfy.py):
+        //   portable  <root>\ComfyUI\folder_paths.py beside <root>\python_embeded\python.exe, the portable package
+        //   launcher  <root>\ComfyUI\folder_paths.py, a build the Comfy Desktop launcher lists (a Standalone one: its
+        //             Python in ComfyUI\.venv); it reads the launcher's shared models folders
+        //   manual    <root>\folder_paths.py, ComfyUI installed by hand from its repository (a git clone)
+        //   desktop   <root>\models, custom_nodes and user, the base folder of the earlier ComfyUI Desktop app (its
+        //             config.json's basePath; the program elsewhere), which the launcher lists as a Legacy Desktop build
+        // Root is what the setup records (install.json's comfyui_dir) and shows; App the folder of folder_paths.py (null
+        // when not known); Home the folder of custom_nodes and user, where the workflows go; Models where it reads models.
+        // Where the desktop apps keep their settings is the manifest's product.comfyui_places (installer\build.json).
+        sealed class ComfyPlace
         {
-            try
-            {
-                folder = Path.GetFullPath((folder ?? "").Trim().Trim('"')).TrimEnd('\\');
-                foreach (var root in new[] { folder, Path.GetDirectoryName(folder) })
-                    if (!string.IsNullOrEmpty(root) && File.Exists(Path.Combine(root, "ComfyUI", "folder_paths.py")) &&
-                        File.Exists(Path.Combine(root, "python_embeded", "python.exe")))
-                        return root;
-            }
-            catch { }
+            public string Kind, Root, App, Home, Models;
+        }
+
+        // A place of product.comfyui_places: environment variables and {documents} expanded; null when not named.
+        string Place(string key)
+        {
+            if (!(Product.TryGetValue("comfyui_places", out var p) && p is Dictionary<string, object> places
+                  && places.TryGetValue(key, out var v) && v is string s && s.Length > 0)) return null;
+            try { return Path.GetFullPath(Environment.ExpandEnvironmentVariables(s.Replace("{documents}", Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments)))); }
+            catch { return null; }
+        }
+
+        object ReadJson(string path)
+        {
+            try { return string.IsNullOrEmpty(path) || !File.Exists(path) ? null : json.DeserializeObject(File.ReadAllText(path, Encoding.UTF8)); }
+            catch { return null; }
+        }
+
+        static IEnumerable<object> Items(object v) => v is object[] a ? a : v is System.Collections.ArrayList l ? l.Cast<object>() : Enumerable.Empty<object>();
+
+        // A build the Comfy Desktop launcher lists (its installations.json; Comfy-Org/Comfy-Desktop src/main/installations.ts):
+        // Root its installPath; Base the old base folder of a build adopted from the ComfyUI Desktop app, whose user and
+        // custom_nodes folders it keeps using (launched with --base-directory and --user-directory there); Shared
+        // whether it reads the launcher's shared models folders (useSharedModels, true unless false).
+        sealed class LauncherBuild
+        {
+            public string Root, Base;
+            public bool Shared;
+        }
+
+        List<LauncherBuild> launcherBuilds;     // read once
+        List<LauncherBuild> LauncherBuilds()
+        {
+            if (launcherBuilds != null) return launcherBuilds;
+            launcherBuilds = new List<LauncherBuild>();
+            foreach (var item in Items(ReadJson(Place("launcher_installs"))))
+                if (item is Dictionary<string, object> e && e.TryGetValue("installPath", out var p) && p is string s && s.Length > 0)
+                    launcherBuilds.Add(new LauncherBuild
+                    {
+                        Root = Norm(s),
+                        Base = e.TryGetValue("adopted", out var a) && a is bool adopted && adopted && e.TryGetValue("adoptedBaseDir", out var b) && b is string bs && bs.Length > 0 ? Norm(bs) : null,
+                        Shared = !(e.TryGetValue("useSharedModels", out var u) && u is bool shared && !shared),
+                    });
+            return launcherBuilds;
+        }
+
+        List<string> LauncherInstalls() => LauncherBuilds().Select(b => b.Root).ToList();
+
+        LauncherBuild Listed(string root) => root == null ? null
+            : LauncherBuilds().FirstOrDefault(b => string.Equals(b.Root, Norm(root), StringComparison.OrdinalIgnoreCase));
+
+        // The launcher's shared models folder: the first of its settings' modelsDirs that is there (src/main/settings.ts).
+        // Every build that shares models reads them, through a model paths file the launcher writes for it.
+        string LauncherModels()
+        {
+            if (ReadJson(Place("launcher_settings")) is Dictionary<string, object> settings && settings.TryGetValue("modelsDirs", out var v))
+                foreach (var d in Items(v))
+                    if (d is string s && s.Length > 0 && Directory.Exists(s)) return Norm(s);
             return null;
         }
 
-        // The custom nodes the package's ComfyUI carries, by folder name (written by installer\build.py).
+        // The ComfyUI Desktop app's base folder, as its config.json names it.
+        string DesktopBase() =>
+            ReadJson(Place("desktop_config")) is Dictionary<string, object> config && config.TryGetValue("basePath", out var v) && v is string s && s.Length > 0
+                ? Norm(s) : null;
+
+        // What a folder is, or null. A ComfyUI folder picked by hand stands for the package or installation it is in.
+        ComfyPlace ComfyAt(string folder)
+        {
+            try
+            {
+                folder = Path.GetFullPath((folder ?? "").Trim().Trim('"'));
+                if (folder.Length > 3) folder = folder.TrimEnd('\\');
+            }
+            catch { return null; }
+            var parent = Path.GetDirectoryName(folder);
+            if (File.Exists(Path.Combine(folder, "ComfyUI", "folder_paths.py")))
+            {
+                if (File.Exists(Path.Combine(folder, "python_embeded", "python.exe"))) return InFolder(folder, null);
+                var build = Listed(folder);
+                return build != null ? InFolder(folder, build) : Manual(Path.Combine(folder, "ComfyUI"));
+            }
+            if (File.Exists(Path.Combine(folder, "folder_paths.py")))
+            {
+                if (parent != null && File.Exists(Path.Combine(parent, "python_embeded", "python.exe"))) return InFolder(parent, null);
+                var build = Listed(parent);
+                return build != null ? InFolder(parent, build) : Manual(folder);
+            }
+            if (new[] { "models", "custom_nodes", "user" }.All(d => Directory.Exists(Path.Combine(folder, d))))
+            {
+                var program = Place("desktop_program");
+                return new ComfyPlace
+                {
+                    Kind = "desktop", Root = folder, Home = folder, Models = Path.Combine(folder, "models"),
+                    App = program != null && File.Exists(Path.Combine(program, "folder_paths.py")) ? program : null,
+                };
+            }
+            return null;
+        }
+
+        // A portable package (build null), or a build of the launcher: its ComfyUI folder holds custom_nodes and user, but
+        // for an adopted build, whose old base folder does; its models are the shared folder when it shares them.
+        ComfyPlace InFolder(string root, LauncherBuild build)
+        {
+            var app = Path.Combine(root, "ComfyUI");
+            if (build == null) return new ComfyPlace { Kind = "portable", Root = root, App = app, Home = app, Models = ModelsOf(root, app) };
+            var home = build.Base ?? app;
+            return new ComfyPlace
+            {
+                Kind = "launcher", Root = root, App = app, Home = home,
+                Models = (build.Shared ? LauncherModels() : null) ?? Path.Combine(home, "models"),
+            };
+        }
+
+        ComfyPlace Manual(string app) => new ComfyPlace { Kind = "manual", Root = app, App = app, Home = app, Models = ModelsOf(app, app) };
+
+        // The ComfyUI an earlier package installed in the installation's own folder, as the installation recorded it:
+        // kept as it is, and still the setup's own (removing the program removes its program files, as before).
+        static bool OwnCopy(string install, Dictionary<string, object> info, string root) =>
+            info.Count > 0 && OwnComfyInfo(info) && root != null &&
+            string.Equals(Norm(root), Norm(Path.Combine(install, "ComfyUI")), StringComparison.OrdinalIgnoreCase);
+
+        // The custom nodes the workflows use, by folder name (written by installer\build.py from installer\build.json).
         List<string> NodeNames => Manifest.TryGetValue("custom_node_names", out var v) && v is System.Collections.ArrayList list
             ? list.Cast<object>().Select(o => o.ToString()).ToList() : new List<string>();
-
-        // The version of each custom node in the package (its pyproject.toml), written by installer\build.py.
-        Dictionary<string, object> NodeVersions => Manifest.TryGetValue("custom_node_versions", out var v) && v is Dictionary<string, object> d
-            ? d : new Dictionary<string, object>();
 
         // The fingerprints of the workflow files 0.6.0 and 0.6.1 wrote, which those installations did not record
         // (installer\workflows\shipped-before.json, carried by the manifest).
@@ -198,16 +389,6 @@ namespace ModelDepotSetup
             Manifest.TryGetValue("earlier_workflow_files", out var v) && v is Dictionary<string, object> d
             && d.TryGetValue(rel.Replace('\\', '/'), out var list) && list is System.Collections.ArrayList hashes
             && hashes.Cast<object>().Any(h => h as string == hash);
-
-        static string NodeVersion(string folder)
-        {
-            try
-            {
-                var m = Regex.Match(File.ReadAllText(Path.Combine(folder, "pyproject.toml")), "(?m)^version\\s*=\\s*[\"']([^\"']+)");
-                return m.Success ? m.Groups[1].Value : "";
-            }
-            catch { return ""; }
-        }
 
         // Custom nodes installed by hand keep their repository's name; ComfyUI Manager's registry writes it in lower case
         // and may drop the "ComfyUI" in it: compared without either.
@@ -221,11 +402,14 @@ namespace ModelDepotSetup
 
         static string OptionValue(Match m) => m.Groups[2].Success ? m.Groups[2].Value : m.Groups[3].Value;
 
-        // Where that ComfyUI reads its models: --models-directory (or --base-directory) in its launcher, else its own folder.
-        string ModelsOf(string root)
+        // Where that ComfyUI reads its models: --models-directory (or --base-directory) in a launch script beside it, else
+        // its own models folder.
+        string ModelsOf(string scripts, string app)
         {
-            var scripts = Launchers.Select(n => Path.Combine(root, n)).Where(File.Exists).Concat(Directory.GetFiles(root, "*.bat"));
-            foreach (var bat in scripts.Distinct(StringComparer.OrdinalIgnoreCase))
+            IEnumerable<string> found;
+            try { found = Launchers.Select(n => Path.Combine(scripts, n)).Where(File.Exists).Concat(Directory.GetFiles(scripts, "*.bat")); }
+            catch { found = Enumerable.Empty<string>(); }
+            foreach (var bat in found.Distinct(StringComparer.OrdinalIgnoreCase))
             {
                 string text;
                 try { text = File.ReadAllText(bat, Encoding.Default); } catch { continue; }
@@ -233,27 +417,10 @@ namespace ModelDepotSetup
                 var m = LauncherOption(text, "models-directory|base-directory");
                 if (!m.Success) continue;
                 var dir = OptionValue(m);
-                if (!Path.IsPathRooted(dir)) dir = Path.Combine(root, dir);
+                if (!Path.IsPathRooted(dir)) dir = Path.Combine(scripts, dir);
                 return m.Groups[1].Value == "base-directory" ? Path.Combine(dir, "models") : dir;
             }
-            return Path.Combine(root, "ComfyUI", "models");
-        }
-
-        // Where a ComfyUI started by a launcher answers: its --port, else ComfyUI's default; its --listen address, or
-        // this computer's own when it listens on every address or names none (ComfyUI's default).
-        static (string host, int port) ComfyAddress(string launcherText)
-        {
-            int port = ComfyDefaultPort;
-            var p = LauncherOption(launcherText, "port");
-            if (p.Success && int.TryParse(OptionValue(p), NumberStyles.None, CultureInfo.InvariantCulture, out var n) && n > 0 && n <= 65535) port = n;
-            var host = "127.0.0.1";
-            var l = Regex.Match(launcherText, "--listen(?=[\\s=]|$)(?:(?:=|[ \\t]+)(?!-)(?:\"([^\"]+)\"|([^\\s\"]+)))?");
-            if (l.Success && (l.Groups[1].Success || l.Groups[2].Success))
-            {
-                var listed = (l.Groups[1].Success ? l.Groups[1].Value : l.Groups[2].Value).Split(',').Select(a => a.Trim()).Where(a => a.Length > 0).ToList();
-                if (listed.Count > 0 && !listed.Contains("0.0.0.0")) host = listed.Contains("::") ? "::1" : listed[0];
-            }
-            return (host, port);
+            return Path.Combine(app, "models");
         }
 
         // Numbers are compared as digit strings: a part may be longer than any integer type (rgthree-comfy's
@@ -273,55 +440,63 @@ namespace ModelDepotSetup
             return false;
         }
 
-        // What the page shows of one: {path, version, older, models, nodes, missing: [folder names]}.
-        Dictionary<string, object> Comfy(string root)
+        // What the page shows of one: {path, kind, version, older, models, nodes, missing: [folder names], own}. own: the
+        // ComfyUI an earlier package installed for the installation the setup updates.
+        Dictionary<string, object> Comfy(ComfyPlace c)
         {
-            var app = Path.Combine(root, "ComfyUI");
             var version = "";
             try
             {
-                var m = Regex.Match(File.ReadAllText(Path.Combine(app, "comfyui_version.py")), "__version__\\s*=\\s*[\"']([^\"']+)");
+                var m = Regex.Match(File.ReadAllText(Path.Combine(c.App, "comfyui_version.py")), "__version__\\s*=\\s*[\"']([^\"']+)");
                 if (m.Success) version = m.Groups[1].Value;
             }
             catch { }
             var present = new HashSet<string>();
             try
             {
-                foreach (var d in Directory.GetDirectories(Path.Combine(app, "custom_nodes")))
+                foreach (var d in Directory.GetDirectories(Path.Combine(c.Home, "custom_nodes")))
                     if (!d.EndsWith(".disabled", StringComparison.OrdinalIgnoreCase)) present.Add(NodeKey(Path.GetFileName(d)));
             }
             catch { }
-            var bundled = NodeNames;
+            var wanted = NodeNames;
+            var existing = Existing();
             return new Dictionary<string, object>
             {
-                { "path", root }, { "version", version }, { "older", Older(version, Manifest["comfyui"] as string) }, { "models", ModelsOf(root) },
-                { "nodes", bundled.Count }, { "missing", bundled.Where(n => !present.Contains(NodeKey(n))).ToList() },
+                { "path", c.Root }, { "kind", c.Kind }, { "version", version }, { "older", Older(version, Manifest["comfyui"] as string) },
+                { "models", c.Models }, { "nodes", wanted.Count }, { "missing", wanted.Where(n => !present.Contains(NodeKey(n))).ToList() },
+                { "own", existing != null && OwnCopy((string)existing["install"], ReadInfo((string)existing["install"]), c.Root) },
             };
         }
 
         public object InspectComfy(string folder)
         {
-            var root = PortableRoot(folder);
-            if (root == null) throw new SetupProblem("not_comfyui", folder);
-            return Comfy(root);
+            var place = ComfyAt(folder);
+            if (place == null) throw new SetupProblem("not_comfyui", folder);
+            return Comfy(place);
         }
 
-        // Portable ComfyUIs in the usual places: two levels below each fixed drive and the user's own folders. The one an
-        // earlier installation used comes first; the bundled copy of an earlier installation is not offered.
+        // ComfyUI's download page, in the default browser: the address the package names for the setup's language.
+        public void OpenComfyDownload()
+        {
+            if (!(Product.TryGetValue("comfyui_download", out var v) && v is Dictionary<string, object> urls)) return;
+            var url = (urls.TryGetValue(Lang, out var u) ? u : urls.Values.FirstOrDefault()) as string;
+            if (url == null || !url.StartsWith("https://", StringComparison.OrdinalIgnoreCase)) return;
+            Process.Start(new ProcessStartInfo(url) { UseShellExecute = true })?.Dispose();
+            Log("opened " + url);
+        }
+
+        // ComfyUIs in the usual places: two levels below each fixed drive and the user's own folders, and where the
+        // desktop apps keep theirs. The one the installation uses comes first (an earlier package's own copy included).
         List<Dictionary<string, object>> FindComfy(Dictionary<string, object> existing)
         {
-            var roots = new List<string>();
+            var found = new List<ComfyPlace>();
             void Consider(string dir)
             {
-                var root = PortableRoot(dir);
-                if (root != null && !roots.Contains(root, StringComparer.OrdinalIgnoreCase)) roots.Add(root);
+                if (string.IsNullOrEmpty(dir)) return;
+                var c = ComfyAt(dir);
+                if (c != null && !found.Any(f => string.Equals(Norm(f.Root), Norm(c.Root), StringComparison.OrdinalIgnoreCase))) found.Add(c);
             }
-            string ownCopy = null;
-            if (existing != null)
-            {
-                if (OwnComfy(existing)) ownCopy = Path.Combine((string)existing["install"], "ComfyUI");
-                else Consider((string)existing["comfy"]);
-            }
+            if (existing != null) Consider((string)existing["comfy"]);
             var skip = new[] { "Windows", "Program Files", "Program Files (x86)", "ProgramData", "$Recycle.Bin", "System Volume Information", "Recovery" };
             IEnumerable<string> Children(string dir)
             {
@@ -341,10 +516,12 @@ namespace ModelDepotSetup
             foreach (var place in places.Where(Directory.Exists).Distinct(StringComparer.OrdinalIgnoreCase))
                 foreach (var child in Children(place))
                 {
-                    Consider(child);
-                    if (PortableRoot(child) == null) foreach (var grandchild in Children(child)) Consider(grandchild);
+                    if (ComfyAt(child) != null) Consider(child);
+                    else foreach (var grandchild in Children(child)) Consider(grandchild);
                 }
-            return roots.Where(r => ownCopy == null || !string.Equals(r, ownCopy, StringComparison.OrdinalIgnoreCase)).Select(Comfy).ToList();
+            Consider(DesktopBase());
+            foreach (var root in LauncherInstalls()) Consider(root);
+            return found.Select(Comfy).ToList();
         }
 
         // The NVIDIA card and its driver, from nvidia-smi: {name, driver, ok, problem: "" | "no_nvidia" | "old_driver"}.
@@ -395,9 +572,9 @@ namespace ModelDepotSetup
         {
             var problems = new List<object>();
             var warnings = new List<object>();
-            bool external = !string.IsNullOrWhiteSpace(comfy);
-            if (external && PortableRoot(comfy) == null)
-                problems.Add(new Dictionary<string, object> { { "field", "comfy" }, { "code", "not_comfyui" } });
+            // a ComfyUI is needed: the package carries none
+            if (ComfyAt(comfy) == null)
+                problems.Add(new Dictionary<string, object> { { "field", "comfy" }, { "code", string.IsNullOrWhiteSpace(comfy) ? "no_comfyui" : "not_comfyui" } });
             var places = new Dictionary<string, string> { { "install", Clean(install) }, { "library", Clean(library) }, { "data", Clean(data) } };
             var windows = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
             var programFiles = new[] { Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
@@ -421,7 +598,8 @@ namespace ModelDepotSetup
             var installed = ReadInfo(places["install"] ?? "");
             if (installed.TryGetValue("version", out var have) && have is string haveText && Older((string)Manifest["version"], haveText))
                 problems.Add(new Dictionary<string, object> { { "field", "install" }, { "code", "newer_installed" }, { "detail", haveText } });
-            long program = BytesOf(t => t != "library" && !(external && t == "comfyui")), lib = BytesOf(t => t == "library");
+            // the workflows go into the ComfyUI's own folder: a few hundred kilobytes, counted with the rest
+            long program = BytesOf(t => true);
             var need = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
             void Add(string path, long n)
             {
@@ -430,7 +608,6 @@ namespace ModelDepotSetup
                 need[root] = (need.TryGetValue(root, out var v) ? v : 0) + n;
             }
             Add(places["install"], program);
-            Add(places["library"], lib);
             long free = 0;
             foreach (var kv in need)
             {
@@ -444,7 +621,7 @@ namespace ModelDepotSetup
             return new Dictionary<string, object>
             {
                 { "install", places["install"] }, { "library", places["library"] }, { "data", places["data"] },
-                { "need", program + lib }, { "free", free }, { "problems", problems }, { "warnings", warnings },
+                { "need", program }, { "free", free }, { "problems", problems }, { "warnings", warnings },
             };
         }
 
@@ -506,40 +683,45 @@ namespace ModelDepotSetup
         }
 
         // ---- installing ------------------------------------------------------------------------------------------------------
-        // An existing ComfyUI gets the workflows in a folder of their own (WorkflowFolder), beside the user's.
-        string Target(string target, string install, string library, string external)
+        // The workflows go into the ComfyUI's workflow list, in a folder of their own (WorkflowFolder) beside the user's;
+        // the ComfyUI an earlier package installed has them at the top of its list, where that package put them.
+        string Target(string target, string install, ComfyPlace comfy, bool own)
         {
             switch (target)
             {
                 case "app": return Path.Combine(install, "app");
                 case "python": return Path.Combine(install, "python");
                 case "llm": return Path.Combine(install, "llm", "llama.cpp");
-                case "comfyui": return Path.Combine(install, "ComfyUI");
-                case "library": return library;
                 case "workflows":
-                    return external == null ? Path.Combine(install, "ComfyUI", "ComfyUI", "user", "default", "workflows")
-                        : Path.Combine(external, "ComfyUI", "user", "default", "workflows", WorkflowFolder);
+                    if (comfy == null) throw new SetupProblem("not_comfyui", "no ComfyUI for the workflows");
+                    var list = Path.Combine(comfy.Home, "user", "default", "workflows");
+                    return own ? list : Path.Combine(list, WorkflowFolder);
             }
             throw new SetupProblem("bad_payload", target);
         }
 
-        public void Install(string install, string library, string data, string comfy, string lang, Action<Dictionary<string, object>> report, CancellationToken token)
+        // silent: no page (Program.cs, --silent); an update then leaves the shortcuts as they are, and waiting in vain for
+        // the installation's programs to end fails the install before anything changes. Nothing of the ComfyUI changes
+        // but the workflows added to its list.
+        public void Install(string install, string library, string data, string comfy, string lang, Action<Dictionary<string, object>> report, CancellationToken token, bool silent = false)
         {
             var checkResult = (Dictionary<string, object>)Check(install, library, data, comfy);
-            if (((List<object>)checkResult["problems"]).Count > 0) throw new SetupProblem("check_failed");
+            var problems = (List<object>)checkResult["problems"];
+            if (problems.Count > 0) throw new SetupProblem("check_failed", string.Join(", ", problems.Cast<Dictionary<string, object>>().Select(p => p["field"] + ":" + p["code"])));
             install = (string)checkResult["install"];
             library = (string)checkResult["library"];
             data = (string)checkResult["data"];
             lang = lang == "en" ? "en" : "zh";
-            // an existing portable ComfyUI: the bundled one is not unpacked, and nothing of the existing one is replaced
-            var external = string.IsNullOrWhiteSpace(comfy) ? null : PortableRoot(comfy);
+            var place = ComfyAt(comfy);
+            bool own = OwnCopy(install, ReadInfo(install), place.Root);
+            Log("install " + Version + " into " + install + " beside the ComfyUI in " + place.Root + " (" + place.Kind + (own ? ", the installation's own" : "") + ")" + (silent ? " (silent)" : ""));
 
-            StopRunning(install);
-            var parts = Parts.Where(p => external == null || (string)p["target"] != "comfyui").ToList();
+            StopRunning(install, false, true, silent);
+            var parts = Parts;
             long total = parts.Sum(p => Long(p["bytes"])), before = 0;
             var made = new List<string>();      // what this run made, to take away again if it stops
             bool installMade = !Directory.Exists(install);
-            bool update = File.Exists(Path.Combine(install, "app", "install.json"));
+            bool update = File.Exists(InfoPath(install));
             var started = DateTime.UtcNow;
             try
             {
@@ -547,30 +729,22 @@ namespace ModelDepotSetup
                 foreach (var part in parts)
                 {
                     token.ThrowIfCancellationRequested();
-                    var dest = Target((string)part["target"], install, library, external);
-                    if (!Directory.Exists(dest) && part["target"] as string != "library") made.Add(dest);
-                    Directory.CreateDirectory(dest);
+                    var dest = Target((string)part["target"], install, place, own);
+                    if (!Directory.Exists(dest)) made.Add(dest);
                     long size = Long(part["bytes"]);
                     long done0 = before;
-                    var target = (string)part["target"];
                     Action<long> progress = pct => report(new Dictionary<string, object>
                     {
                         { "stage", "unpack" }, { "part", part["name"] }, { "done", done0 + size * pct / 100 }, { "total", total },
                         { "elapsed", (DateTime.UtcNow - started).TotalSeconds },
                     });
-                    var archive = Path.Combine(Payload, (string)part["file"]);
-                    if (target == "workflows")
-                        workflowRecord = MergeWorkflows(archive, dest, ReadInfo(install), token, progress);
-                    else
-                        // the library never loses a file of the user's: what is there stays. An update of the bundled
-                        // ComfyUI leaves the user's own settings, launch scripts and newer custom nodes as they are.
-                        Unpack(archive, dest, target == "library", token, progress,
-                               update && target == "comfyui" ? ComfyKeptOnUpdate(dest) : null);
+                    InstallPart(part, Path.Combine(Payload, (string)part["file"]), dest, install, token, progress);
                     before += size;
                 }
                 token.ThrowIfCancellationRequested();
                 report(new Dictionary<string, object> { { "stage", "configure" }, { "done", total }, { "total", total }, { "elapsed", (DateTime.UtcNow - started).TotalSeconds } });
-                Configure(install, library, data, lang, total, external, update);
+                Configure(install, library, data, lang, total, place, own, update, !(silent && update));
+                Log("installed " + Version);
             }
             catch (Exception ex) when (update)
             {
@@ -587,22 +761,230 @@ namespace ModelDepotSetup
 
         Dictionary<string, object> workflowRecord;     // the workflow files this run wrote, with their fingerprints
 
-        // What an update of the bundled ComfyUI does not replace (paths inside the archive, as 7za's -x! takes them):
-        // the user's settings and the manager's (user\), the launch scripts (the setup may have added the library's
-        // place to them; the user may have added options), and a custom node whose installed version is newer than the
-        // package's (Image Atelier installs the PixAI tagger too). A custom node the package no longer carries is not
-        // removed: it may be in use.
-        List<string> ComfyKeptOnUpdate(string comfy)
+        // One part's archive into its place. The workflows are merged file by file.
+        void InstallPart(Dictionary<string, object> part, string archive, string dest, string install, CancellationToken token, Action<long> progress)
         {
-            var kept = new List<string> { "ComfyUI\\user", "*.bat", "advanced\\*.bat", "ComfyUI\\extra_model_paths.yaml" };
-            var versions = NodeVersions;
-            foreach (var name in NodeNames)
+            var target = (string)part["target"];
+            Directory.CreateDirectory(dest);
+            Log("part " + part["name"] + " -> " + dest);
+            if (target == "workflows")
+                workflowRecord = MergeWorkflows(archive, dest, ReadInfo(install), token, progress);
+            else
+                Unpack(archive, dest, false, token, progress);
+        }
+
+        // ---- an update in parts ----------------------------------------------------------------------------------------
+        // The window downloaded the parts whose version differs from the installed-parts record, checked them, wrote
+        // update.json beside them ({contract, version, installer, parts: [{part, part_version, file, size, sha256}]}) and
+        // started this exe from that folder (app-base 04 section 6). Only the parts listed are installed, each checked
+        // again first; the places and the choice of ComfyUI are the installation's own (install.json). Nothing changes
+        // until every file is found sound and the installation's programs have ended; the record is written once, after
+        // the last part. Record entries of parts this package does not have (an earlier package's ComfyUI and library)
+        // stay as they are: the window fetches only what the manifest lists.
+        public void InstallParts(string folder, string install, Action<Dictionary<string, object>> report)
+        {
+            var started = DateTime.UtcNow;
+            void Stage(string stage) => report(new Dictionary<string, object> { { "stage", stage }, { "done", 0L }, { "total", 0L },
+                { "elapsed", (DateTime.UtcNow - started).TotalSeconds } });
+            var listPath = Path.Combine(folder, "update.json");
+            Dictionary<string, object> list;
+            try { list = json.Deserialize<Dictionary<string, object>>(File.ReadAllText(listPath, Encoding.UTF8)); }
+            catch (Exception ex) { throw new SetupProblem("no_payload", listPath + ": " + ex.Message); }
+            if (!(list != null && list.TryGetValue("contract", out var c) && Convert.ToInt64(c, CultureInfo.InvariantCulture) == 1))
+                throw new SetupProblem("bad_payload", "update.json: contract is not 1");
+            var version = list.TryGetValue("version", out var v) ? v as string : null;
+            if (version != Version) throw new SetupProblem("bad_payload", "update.json is for " + version + ", this setup installs " + Version);
+
+            var info = ReadInfo(install);
+            if (info.Count == 0) throw new SetupProblem("not_installed", install);
+            if (info.TryGetValue("version", out var have) && have is string haveText && Older(Version, haveText))
+                throw new SetupProblem("newer_installed", haveText);
+            var comfyDir = info.TryGetValue("comfyui_dir", out var cd) && cd is string cds && cds.Length > 0 ? cds : Path.Combine(install, "ComfyUI");
+            var place = ComfyAt(comfyDir);      // needed for the workflows only
+            bool own = place != null && OwnCopy(install, info, place.Root);
+
+            // what is listed: parts this setup knows, each once, each file there and sound
+            var listed = new Dictionary<string, Dictionary<string, object>>(StringComparer.Ordinal);
+            var items = list.TryGetValue("parts", out var ps) && ps is System.Collections.ArrayList arr ? arr.Cast<object>().ToList() : null;
+            if (items == null) throw new SetupProblem("bad_payload", "update.json: no parts");
+            foreach (var item in items)
             {
-                var have = NodeVersion(Path.Combine(comfy, "ComfyUI", "custom_nodes", name));
-                var ship = versions.TryGetValue(name, out var v) ? v as string : "";
-                if (have != "" && ship != "" && Older(ship, have)) kept.Add("ComfyUI\\custom_nodes\\" + name);
+                var e = item as Dictionary<string, object>;
+                var name = e != null && e.TryGetValue("part", out var n) ? n as string : null;
+                var file = e != null && e.TryGetValue("file", out var f) ? f as string : null;
+                if (string.IsNullOrEmpty(name) || string.IsNullOrEmpty(file) || !(e.TryGetValue("part_version", out var pv) && pv is string pvs && pvs.Length > 0)
+                    || !e.ContainsKey("size") || !(e.TryGetValue("sha256", out var h) && h is string))
+                    throw new SetupProblem("bad_payload", "update.json: a part without part, part_version, file, size or sha256");
+                if (Parts.All(p => (string)p["name"] != name)) throw new SetupProblem("bad_payload", "update.json: unknown part " + name);
+                if (listed.ContainsKey(name)) throw new SetupProblem("bad_payload", "update.json: part " + name + " listed twice");
+                if (file != Path.GetFileName(file) || file == "." || file == "..") throw new SetupProblem("bad_payload", "update.json: " + file);
+                listed[name] = e;
             }
-            return kept;
+            Stage("verify");
+            foreach (var e in listed.Values)
+            {
+                var path = Path.Combine(folder, (string)e["file"]);
+                if (!File.Exists(path)) throw new SetupProblem("no_payload", path);
+                long size = Long(e["size"]), length = new FileInfo(path).Length;
+                if (length != size) throw new SetupProblem("verify", e["file"] + ": " + length + " bytes, update.json says " + size);
+                if (!string.Equals(Sha256Large(path), (string)e["sha256"], StringComparison.OrdinalIgnoreCase))
+                    throw new SetupProblem("verify", e["file"] + ": the sha256 differs from update.json");
+            }
+            var todo = Parts.Where(p => listed.ContainsKey((string)p["name"])).ToList();
+            Log("update " + (have as string ?? "?") + " -> " + Version + " in " + install + ", parts " + (todo.Count == 0 ? "none" : string.Join(", ", todo.Select(p => p["name"]))));
+
+            // room for what is unpacked, on each drive it goes to (the workflows need their ComfyUI: none there fails here)
+            var need = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
+            foreach (var p in todo)
+            {
+                var root = Path.GetPathRoot(Target((string)p["target"], install, place, own));
+                need[root] = (need.TryGetValue(root, out var b) ? b : 0) + Long(p["bytes"]);
+            }
+            foreach (var kv in need)
+            {
+                long room = 0;
+                try { room = new DriveInfo(kv.Key).AvailableFreeSpace; } catch { }
+                if (room < kv.Value + (512L << 20)) throw new SetupProblem("no_room", kv.Key + " " + kv.Value + " " + room);
+            }
+
+            Stage("stop");
+            StopRunning(install, false, todo.Any(p => (string)p["target"] == "llm"), true);
+            workflowRecord = null;
+            try
+            {
+                long total = todo.Sum(p => Long(p["bytes"])), before = 0;
+                for (int i = 0; i < todo.Count; i++)
+                {
+                    var part = todo[i];
+                    long size = Long(part["bytes"]), done0 = before;
+                    int index = i + 1;
+                    Action<long> progress = pct => report(new Dictionary<string, object>
+                    {
+                        { "stage", "unpack" }, { "part", part["name"] }, { "done", done0 + size * pct / 100 }, { "total", total },
+                        { "elapsed", (DateTime.UtcNow - started).TotalSeconds }, { "index", index }, { "count", todo.Count },
+                    });
+                    InstallPart(part, Path.Combine(folder, (string)listed[(string)part["name"]]["file"]),
+                                Target((string)part["target"], install, place, own), install, CancellationToken.None, progress);
+                    before += size;
+                }
+                report(new Dictionary<string, object> { { "stage", "configure" }, { "done", total }, { "total", total },
+                    { "elapsed", (DateTime.UtcNow - started).TotalSeconds } });
+
+                // the record and what the installed parts own; the rest of install.json stays as the installation has it
+                var after = ReadInfo(install);
+                var parts = PartsOf(after);
+                foreach (var p in todo) parts[(string)p["name"]] = (string)listed[(string)p["name"]]["part_version"];
+                after["version"] = Version;
+                after["parts"] = parts;
+                if (workflowRecord != null) after["workflow_files"] = workflowRecord;
+                WriteInfo(install, after);
+                Register(install);
+                CopyUninstaller(install);
+            }
+            catch (Exception ex)
+            {
+                // the parts installed so far stay; running the setup again (the window fetches what the record lacks) completes them
+                throw new SetupProblem("update_incomplete", (ex as SetupProblem)?.Code + " " + ((ex as SetupProblem)?.Detail ?? ex.Message));
+            }
+            Log("updated to " + Version);
+        }
+
+        // The "parts" of install.json, as a copy to change.
+        static Dictionary<string, object> PartsOf(Dictionary<string, object> info) =>
+            info.TryGetValue("parts", out var p) && p is Dictionary<string, object> d ? new Dictionary<string, object>(d, StringComparer.Ordinal)
+                : new Dictionary<string, object>(StringComparer.Ordinal);
+
+        // After a whole install: every part of the package at its version. Parts an older package had and this one does
+        // not (its ComfyUI, false beside an existing one, and its library) stay as they are: the window ignores them.
+        Dictionary<string, object> FullRecord(Dictionary<string, object> before)
+        {
+            var parts = PartsOf(before);
+            foreach (var p in Parts)
+            {
+                var name = (string)p["name"];
+                if (p.TryGetValue("part_version", out var v) && v is string s && s.Length > 0) parts[name] = s;
+                else parts.Remove(name);        // a package without part versions: the window then fetches the part again
+            }
+            return parts;
+        }
+
+        static string InfoPath(string install) => Path.Combine(install, "app", "install.json");
+
+        // install.json, whole or not at all: written beside, then put in its place.
+        void WriteInfo(string install, Dictionary<string, object> info)
+        {
+            var path = InfoPath(install);
+            var temp = path + ".tmp";
+            File.WriteAllText(temp, json.Serialize(info), new UTF8Encoding(false));
+            for (int i = 0; ; i++)
+            {
+                try
+                {
+                    if (File.Exists(path)) File.Replace(temp, path, null);
+                    else File.Move(temp, path);
+                    return;
+                }
+                catch (IOException) when (i < 10) { Thread.Sleep(300); }     // a reader holds it for a moment
+            }
+        }
+
+        static string Sha256Large(string path)
+        {
+            using (var sha = new System.Security.Cryptography.SHA256Cng())
+            using (var f = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 1 << 20))
+                return BitConverter.ToString(sha.ComputeHash(f)).Replace("-", "").ToLowerInvariant();
+        }
+
+        // Where an installation is registered (MODEL_DEPOT_SETUP_REGISTRY in checks), or null.
+        public static string RegisteredInstall()
+        {
+            using (var key = Registry.CurrentUser.OpenSubKey(RegKey))
+            {
+                var install = key?.GetValue("InstallDir") as string;
+                return !string.IsNullOrEmpty(install) && Directory.Exists(install) ? install : null;
+            }
+        }
+
+        // Whether a folder holds an installation (its install.json).
+        public static bool Installed(string install) => !string.IsNullOrEmpty(install) && File.Exists(InfoPath(install));
+
+        // A whole install without the page (--silent without --parts): from the package beside the exe, to the places and
+        // the ComfyUI an existing installation has (install.json), or for a new one to the default places under the
+        // folder given, beside the ComfyUI comfy names (a new installation needs one: no_comfyui).
+        public void InstallSilent(string install, string comfy, Action<Dictionary<string, object>> report)
+        {
+            var info = ReadInfo(install);
+            string library, data, lang;
+            if (info.Count > 0)
+            {
+                library = info.TryGetValue("models_dir", out var l) && l is string ls && ls.Length > 0 ? ls : Path.Combine(install, LibraryUnderInstall);
+                data = info.TryGetValue("data_dir", out var d) && d is string ds && ds.Length > 0 ? ds : Path.Combine(install, DataUnderInstall);
+                lang = info.TryGetValue("language", out var lg) ? lg as string : Lang;
+                comfy = info.TryGetValue("comfyui_dir", out var cd) && cd is string cds && cds.Length > 0 ? cds : Path.Combine(install, "ComfyUI");
+            }
+            else
+            {
+                if (string.IsNullOrWhiteSpace(comfy)) throw new SetupProblem("no_comfyui", "a new installation needs --comfy");
+                var place = ComfyAt(comfy);
+                if (place == null) throw new SetupProblem("not_comfyui", comfy);
+                comfy = place.Root;
+                library = place.Models;
+                data = Path.Combine(install, DataUnderInstall);
+                lang = Lang;
+            }
+            Install(install, library, data, comfy, lang, report, CancellationToken.None, true);
+        }
+
+        // What the small window of a silent run shows: the installation's language and the version going in.
+        public Dictionary<string, object> SilentInfo(string install)
+        {
+            var info = string.IsNullOrEmpty(install) ? new Dictionary<string, object>() : ReadInfo(install);
+            string version;
+            try { version = Version; } catch (SetupProblem) { version = ""; }
+            return new Dictionary<string, object>
+            {
+                { "mode", "update" }, { "lang", info.TryGetValue("language", out var l) && l is string ls ? ls : Lang }, { "version", version },
+            };
         }
 
         // The workflows: unpacked beside, then copied in file by file. A file the user has not changed since the setup
@@ -670,7 +1052,7 @@ namespace ModelDepotSetup
             if (!File.Exists(archive)) throw new SetupProblem("no_payload", archive);
             var args = string.Format("x \"{0}\" -o\"{1}\" -y {2} -bsp1 -bso0 -bse1 -mmt=on", archive, dest, keepExisting ? "-aos" : "-aoa");
             if (except != null) args += string.Concat(except.Select(x => " \"-x!" + x + "\""));
-            var p = Process.Start(new ProcessStartInfo(Path.Combine(Payload, "7za.exe"), args)
+            var p = Process.Start(new ProcessStartInfo(SevenZip, args)
             { UseShellExecute = false, RedirectStandardOutput = true, CreateNoWindow = true, StandardOutputEncoding = Encoding.UTF8 });
             var output = new StringBuilder();
             using (token.Register(() => { try { if (!p.HasExited) p.Kill(); } catch { } }))
@@ -707,10 +1089,12 @@ namespace ModelDepotSetup
             progress(100);
         }
 
-        void Configure(string install, string library, string data, string lang, long total, string external, bool update)
+        // shortcuts: make the Model Depot shortcuts on the desktop and in the Start menu (and the ComfyUI one an earlier
+        // package made for its own copy, while its launcher is there); a silent update leaves them as the user has them.
+        // Nothing of the ComfyUI is changed, an earlier package's own copy included.
+        void Configure(string install, string library, string data, string lang, long total, ComfyPlace place, bool own, bool update, bool shortcuts)
         {
-            bool own = external == null;
-            var comfy = external ?? Path.Combine(install, "ComfyUI");
+            var comfy = place.Root;
             var before = ReadInfo(install);
             Directory.CreateDirectory(data);
             // an installation from before 0.6.2 keeps its "models" folder for files to sort: Model Depot's settings name
@@ -720,7 +1104,6 @@ namespace ModelDepotSetup
             if (update && !Directory.Exists(inbox) && Directory.Exists(oldInbox)) inbox = oldInbox;
             Directory.CreateDirectory(inbox);
             Directory.CreateDirectory(Path.Combine(install, "llm", "models"));
-            if (own) ConfigureComfy(comfy, library, lang, update);
             var packageInbox = new[] { Path.Combine(exeDir, InboxName), Path.Combine(exeDir, OldInboxName) }.FirstOrDefault(Directory.Exists);
 
             // what Model Depot reads next to run.py (paths.install_info), and where another setup finds this one
@@ -731,21 +1114,17 @@ namespace ModelDepotSetup
                 { "models_dir", library }, { "llm_dir", Path.Combine(install, "llm") }, { "inbox", new[] { inbox } },
                 { "inbox_once", packageInbox != null ? new[] { packageInbox } : new string[0] },
                 { "language", lang },
-                // what is the setup's own, for an update and for removing: the custom nodes it brought, the workflow
-                // files it wrote (with their fingerprints, so that the user's edits are told apart)
-                { "own_custom_nodes", own ? NodeNames : new List<string>() },
+                // what is the setup's own, for an update and for removing: the custom nodes an earlier package brought
+                // with its own ComfyUI (as it recorded them), the workflow files it wrote (with their fingerprints, so
+                // that the user's edits are told apart)
+                { "own_custom_nodes", own ? OwnNodes(before) : new List<string>() },
                 { "workflow_files", workflowRecord ?? (before.TryGetValue("workflow_files", out var wf) ? wf : new Dictionary<string, object>()) },
+                { "parts", FullRecord(before) },
             };
-            File.WriteAllText(Path.Combine(install, "app", "install.json"), json.Serialize(info), new UTF8Encoding(false));
+            WriteInfo(install, info);
+            CopyUninstaller(install);
 
-            // the uninstaller: this exe and its page
-            var uninstall = Path.Combine(install, "uninstall");
-            Directory.CreateDirectory(uninstall);
-            var self = Process.GetCurrentProcess().MainModule.FileName;
-            File.Copy(self, Path.Combine(uninstall, "ModelDepotSetup.exe"), true);
-            CopyTree(UiFolder, Path.Combine(uninstall, "ui"));
-
-            var exe = Path.Combine(install, "app", "desktop", "app", "ModelDepot.exe");
+            var exe = AppExe(install);
             var comfyBat = Path.Combine(comfy, LauncherName);
             using (var key = Registry.CurrentUser.CreateSubKey(RegKey))
             {
@@ -755,98 +1134,62 @@ namespace ModelDepotSetup
                 key.SetValue("LibraryDir", library);
                 key.SetValue("LlmDir", Path.Combine(install, "llm"));
                 key.SetValue("DataDir", data);
-                key.SetValue("Version", (string)Manifest["version"]);
             }
+            Register(install);
             using (var key = Registry.CurrentUser.CreateSubKey(UninstallKey))
             {
-                key.SetValue("DisplayName", "Model Depot");
-                key.SetValue("DisplayVersion", (string)Manifest["version"]);
-                key.SetValue("Publisher", Publisher);
-                key.SetValue("InstallLocation", install);
-                key.SetValue("DisplayIcon", exe);
-                key.SetValue("UninstallString", "\"" + Path.Combine(uninstall, "ModelDepotSetup.exe") + "\" /uninstall");
                 key.SetValue("EstimatedSize", (int)Math.Min(int.MaxValue, total / 1024), RegistryValueKind.DWord);
-                key.SetValue("NoModify", 1, RegistryValueKind.DWord);
-                key.SetValue("NoRepair", 1, RegistryValueKind.DWord);
             }
+            if (!shortcuts) return;
 
-            // an existing ComfyUI is started the way its owner already starts it: no shortcut of ours
-            foreach (var folder in new[] { Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), StartMenu })
+            // a ComfyUI is started the way its owner already starts it: no shortcut of ours, but for an earlier package's
+            // own copy, whose launcher that package wrote
+            foreach (var folder in new[] { DesktopFolder, StartMenu })
             {
                 try
                 {
                     Directory.CreateDirectory(folder);
                     Shortcut(Path.Combine(folder, "Model Depot.lnk"), exe, "", Path.GetDirectoryName(exe), exe);
-                    if (own) Shortcut(Path.Combine(folder, "ComfyUI.lnk"), comfyBat, "", comfy, Path.Combine(comfy, "python_embeded", "python.exe"));
+                    if (own && File.Exists(comfyBat)) Shortcut(Path.Combine(folder, "ComfyUI.lnk"), comfyBat, "", comfy, Path.Combine(comfy, "python_embeded", "python.exe"));
                 }
                 catch (Exception) { }
             }
         }
 
-        // The launcher the ComfyUI shortcut starts: it opens ComfyUI's page when ComfyUI is already running (started by
-        // Image Atelier in the background, say) instead of starting a second one that fails on the busy port. ComfyUI
-        // is started with the first of the package's launchers that the ComfyUI has, and looked for where that one
-        // makes it listen.
+        static string AppExe(string install) => Path.Combine(install, "app", "desktop", "app", "ModelDepot.exe");
+
+        // The version Windows and a later setup see, and the uninstaller's entry in Windows's list of programs.
+        void Register(string install)
+        {
+            using (var key = Registry.CurrentUser.CreateSubKey(RegKey))
+                key.SetValue("Version", Version);
+            using (var key = Registry.CurrentUser.CreateSubKey(UninstallKey))
+            {
+                key.SetValue("DisplayName", "Model Depot");
+                key.SetValue("DisplayVersion", Version);
+                key.SetValue("Publisher", Publisher);
+                key.SetValue("InstallLocation", install);
+                key.SetValue("DisplayIcon", AppExe(install));
+                key.SetValue("UninstallString", "\"" + Path.Combine(install, "uninstall", "ModelDepotSetup.exe") + "\" /uninstall");
+                key.SetValue("NoModify", 1, RegistryValueKind.DWord);
+                key.SetValue("NoRepair", 1, RegistryValueKind.DWord);
+            }
+        }
+
+        // The uninstaller: this exe and its page.
+        void CopyUninstaller(string install)
+        {
+            var uninstall = Path.Combine(install, "uninstall");
+            Directory.CreateDirectory(uninstall);
+            File.Copy(Process.GetCurrentProcess().MainModule.FileName, Path.Combine(uninstall, "ModelDepotSetup.exe"), true);
+            var ui = UiFolder;
+            if (ui != null) CopyTree(ui, Path.Combine(uninstall, "ui"));
+        }
+
+        // The launcher an earlier package wrote for its own ComfyUI, which that ComfyUI's shortcut starts.
         const string LauncherName = "Start ComfyUI.cmd";
 
-        string Launcher(string comfy)
-        {
-            var launchers = Launchers;
-            var start = launchers.FirstOrDefault(n => File.Exists(Path.Combine(comfy, n))) ?? launchers.First();
-            string text = "";
-            try { text = File.ReadAllText(Path.Combine(comfy, start), Encoding.Default); } catch { }
-            var (host, port) = ComfyAddress(text);
-            var at = (host.Contains(":") ? "[" + host + "]" : host) + ":" + port.ToString(CultureInfo.InvariantCulture);
-            var call = start.IndexOfAny(" &()^,;=".ToCharArray()) >= 0 ? "\"" + start + "\"" : start;
-            return "@echo off\r\n" +
-                "rem Written by the Model Depot setup: opens ComfyUI's page when ComfyUI is already running, else starts it.\r\n" +
-                "powershell -NoProfile -ExecutionPolicy Bypass -Command \"$c = New-Object Net.Sockets.TcpClient; try { $c.Connect('" + host + "', " +
-                port.ToString(CultureInfo.InvariantCulture) + "); exit 0 } catch { exit 1 } finally { $c.Close() }\"\r\n" +
-                "if %errorlevel%==0 (\r\n    start \"\" http://" + at + "/\r\n    exit /b 0\r\n)\r\n" +
-                "cd /d \"%~dp0\"\r\ncall " + call + "\r\n";
-        }
-
-        // The bundled ComfyUI: the library where the user put it, the page in the setup's language, the launcher. An
-        // update changes only the launcher: the rest is the user's by then.
-        void ConfigureComfy(string comfy, string library, string lang, bool update)
-        {
-            var app = Path.Combine(comfy, "ComfyUI");
-            var defaultLibrary = Path.Combine(app, "models");
-            Directory.CreateDirectory(defaultLibrary);
-            File.WriteAllText(Path.Combine(comfy, LauncherName), Launcher(comfy), Encoding.ASCII);
-            if (update) return;
-
-            // ComfyUI reads the library from where the user put it. A path the system's code page cannot write (Chinese
-            // on a Western Windows) goes into the script as UTF-8, which cmd reads after "chcp 65001".
-            if (!string.Equals(Path.GetFullPath(library), Path.GetFullPath(defaultLibrary), StringComparison.OrdinalIgnoreCase))
-            {
-                var strict = Encoding.GetEncoding(Encoding.Default.CodePage, EncoderFallback.ExceptionFallback, DecoderFallback.ExceptionFallback);
-                bool fits;
-                try { strict.GetBytes(library); fits = true; } catch (EncoderFallbackException) { fits = false; }
-                var scripts = Directory.GetFiles(comfy, "*.bat").Concat(Directory.Exists(Path.Combine(comfy, "advanced"))
-                    ? Directory.GetFiles(Path.Combine(comfy, "advanced"), "*.bat") : new string[0]);
-                foreach (var bat in scripts)
-                {
-                    var text = File.ReadAllText(bat, Encoding.Default);
-                    if (text.Contains("--models-directory") || !text.Contains("main.py")) continue;
-                    text = Regex.Replace(text, @"main\.py(?=[ \r\n])", m => "main.py --models-directory \"" + library + "\"");
-                    if (fits) File.WriteAllText(bat, text, Encoding.Default);
-                    else File.WriteAllText(bat, "@chcp 65001 >nul\r\n" + text, new UTF8Encoding(false));
-                }
-            }
-            // SeedVR2's model and VAE go into ComfyUI's standard folders (diffusion_models, vae), as ComfyUI's own
-            // templates have them: no folder of their own registered twice (the VAE list showed the 7.9 GB model).
-            // ComfyUI's page in the language of the setup
-            var settingsPath = Path.Combine(app, "user", "default", "comfy.settings.json");
-            Directory.CreateDirectory(Path.GetDirectoryName(settingsPath));
-            Dictionary<string, object> settings;
-            try { settings = json.Deserialize<Dictionary<string, object>>(File.ReadAllText(settingsPath, Encoding.UTF8)); }
-            catch { settings = new Dictionary<string, object>(); }
-            settings["Comfy.Locale"] = lang;
-            File.WriteAllText(settingsPath, json.Serialize(settings), new UTF8Encoding(false));
-        }
-
-        static string StartMenu => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), "Model Depot");
+        static string StartMenu => Path.Combine(string.IsNullOrEmpty(TestShell) ? Environment.GetFolderPath(Environment.SpecialFolder.Programs) : Path.Combine(TestShell, "Start Menu"), "Model Depot");
 
         static void Shortcut(string path, string target, string args, string workDir, string icon)
         {
@@ -867,49 +1210,90 @@ namespace ModelDepotSetup
             }
         }
 
-        // Model Depot and ComfyUI of this installation must not be running while their files change.
-        static void StopRunning(string install)
+        // Model Depot and ComfyUI of this installation must not be running while their files change. The window is asked
+        // to quit (--quit, which waits for it), the back end to stop (run.py --stop); then the setup waits for every
+        // program started from the folders it replaces (the window and its back end, the local model's server when llm
+        // changes). The bundled ComfyUI is not stopped by the setup, it may be at work for another program: when its files
+        // are to change while it runs, the install stops. strict: waiting in vain fails the install before anything
+        // changes (silent runs); otherwise the install goes on and a file still in use fails its part.
+        void StopRunning(string install, bool comfy, bool llm, bool strict)
         {
-            var exe = Path.Combine(install, "app", "desktop", "app", "ModelDepot.exe");
-            if (File.Exists(exe)) RunAndWait(exe, "--quit", 40000);
+            // first, so that an install that cannot go on leaves Model Depot running
+            if (comfy)
+            {
+                var running = RunningUnder(new[] { Path.Combine(install, "ComfyUI") });
+                if (running.Count > 0) throw new SetupProblem("comfyui_running", string.Join(", ", running));
+            }
+            var exe = AppExe(install);
+            if (File.Exists(exe)) RunAndWait(exe, ("--quit " + AppArgs).Trim(), 40000);
             var python = Path.Combine(install, "python", "python.exe");
             var run = Path.Combine(install, "app", "run.py");
             if (File.Exists(python) && File.Exists(run)) RunAndWait(python, "\"" + run + "\" --stop", 40000);
-            var running = RunningUnder(Path.Combine(install, "ComfyUI"));
-            if (running.Count > 0) throw new SetupProblem("comfyui_running", string.Join(", ", running));
+            var watch = new List<string> { Path.Combine(install, "app"), Path.Combine(install, "python") };
+            if (llm) watch.Add(Path.Combine(install, "llm", "llama.cpp"));
+            if (!watch.Any(Directory.Exists)) return;       // nothing installed there yet
+            // Done once nothing has run for QuietMs: a window quit while it was starting may still be starting its back
+            // end. One still running, or starting, when it was asked (it answers only once it is up) is asked again.
+            var clock = Stopwatch.StartNew();
+            var quiet = Stopwatch.StartNew();
+            long asked = 0;
+            List<string> left;
+            while (true)
+            {
+                left = RunningUnder(watch);
+                if (left.Count == 0 && quiet.ElapsedMilliseconds >= QuietMs) return;
+                if (clock.ElapsedMilliseconds >= StopWaitMs) break;
+                if (left.Count > 0)
+                {
+                    quiet.Restart();
+                    if (clock.ElapsedMilliseconds - asked >= StopAgainMs && File.Exists(python) && File.Exists(run))
+                    {
+                        asked = clock.ElapsedMilliseconds;
+                        RunAndWait(python, "\"" + run + "\" --stop", 40000);
+                        continue;
+                    }
+                }
+                Thread.Sleep(250);
+            }
+            if (left.Count == 0) return;
+            Log("still running after " + StopWaitMs + " ms: " + string.Join(", ", left));
+            if (strict) throw new SetupProblem("app_running", string.Join(", ", left));
         }
 
         static void RunAndWait(string exe, string args, int ms)
         {
             try
             {
-                var p = Process.Start(new ProcessStartInfo(exe, args) { UseShellExecute = false, CreateNoWindow = true });
-                p.WaitForExit(ms);
+                using (var p = Process.Start(new ProcessStartInfo(exe, args) { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = Path.GetDirectoryName(exe) }))
+                    p?.WaitForExit(ms);
             }
             catch { }
         }
 
-        // Programs started from inside a folder (ComfyUI's Python), by the file they run from.
-        static List<string> RunningUnder(string folder)
+        // Programs started from inside these folders (the window, Python, ComfyUI's Python), by the file they run from.
+        static List<string> RunningUnder(IEnumerable<string> folders)
         {
             var found = new List<string>();
-            var prefix = Path.GetFullPath(folder).TrimEnd('\\') + "\\";
+            var prefixes = folders.Where(Directory.Exists).Select(f => Path.GetFullPath(f).TrimEnd('\\') + "\\").ToArray();
+            if (prefixes.Length == 0) return found;
+            int self = Process.GetCurrentProcess().Id;
             foreach (var p in Process.GetProcesses())
-            {
-                try
+                using (p)
                 {
-                    var file = p.MainModule.FileName;
-                    if (file.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) found.Add(Path.GetFileName(file) + " (" + p.Id + ")");
+                    if (p.Id == self) continue;
+                    var file = Native.ImagePath(p.Id);
+                    if (file != null && prefixes.Any(x => file.StartsWith(x, StringComparison.OrdinalIgnoreCase)))
+                        found.Add(Path.GetFileName(file) + " (" + p.Id + ")");
                 }
-                catch { }
-            }
             return found;
         }
 
         public void OpenModelDepot(string install)
         {
-            var exe = Path.Combine(install, "app", "desktop", "app", "ModelDepot.exe");
-            if (File.Exists(exe)) Process.Start(new ProcessStartInfo(exe) { UseShellExecute = true, WorkingDirectory = Path.GetDirectoryName(exe) });
+            var exe = AppExe(install);
+            if (!File.Exists(exe)) return;
+            Process.Start(new ProcessStartInfo(exe, AppArgs) { UseShellExecute = true, WorkingDirectory = Path.GetDirectoryName(exe) })?.Dispose();
+            Log("opened " + exe + (AppArgs.Length > 0 ? " " + AppArgs : ""));
         }
 
         // ---- removing --------------------------------------------------------------------------------------------------------
@@ -969,7 +1353,7 @@ namespace ModelDepotSetup
             // only <install>\ComfyUI is ever removed below: an existing ComfyUI the installation used stays as it is
             var info = ReadInfo(install);
             bool ownComfy = OwnComfyInfo(info);
-            StopRunning(install);
+            StopRunning(install, true, true, false);
             var comfy = Path.Combine(install, "ComfyUI");
             var app = Path.Combine(comfy, "ComfyUI");
             var doomed = new List<string> { Path.Combine(install, "app"), Path.Combine(install, "python"), Path.Combine(install, "llm", "llama.cpp"),
@@ -996,7 +1380,7 @@ namespace ModelDepotSetup
                 TryDelete(path);
                 done++;
             }
-            foreach (var folder in new[] { Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), StartMenu })
+            foreach (var folder in new[] { DesktopFolder, StartMenu })
                 foreach (var name in ownComfy ? new[] { "Model Depot.lnk", "ComfyUI.lnk" } : new[] { "Model Depot.lnk" })
                     TryDelete(Path.Combine(folder, name));
             TryDelete(StartMenu);

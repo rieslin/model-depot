@@ -14,7 +14,7 @@ import tempfile
 from PIL import Image
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from make_icon import DESIGN, INK, ON_BLOCK, RED, ROOT, font_face, shoot, svg     # noqa: E402
+from make_icon import C, DESIGN, ROOT, data_uri, font_face, master_svg, shoot     # noqa: E402
 
 sys.path.insert(0, ROOT)
 from depot.strings import LANGS, STRINGS     # noqa: E402
@@ -23,11 +23,11 @@ TAGLINE = STRINGS["lib.tagline"][LANGS.index("en")]
 
 OUT = os.path.join(ROOT, "docs", "images")
 SCALE = 2
-ICON = 96                    # shown size of the icon; the wordmark is set to its height
+ICON = 90                    # shown size of the icon, a little taller than the wordmark and tagline together
 THEMES = {
     # name: (wordmark, tagline); the red O is the same in both
-    "light": (INK, "#393b3d"),
-    "dark": (ON_BLOCK, "#a3a6a9"),
+    "light": (C["ink"], "#393b3d"),
+    "dark": ("#f4f4f3", "#a3a6a9"),
 }
 
 
@@ -39,9 +39,11 @@ def page(word, tag):
            ".mark{font:900 %dpx/0.86 Chivo;letter-spacing:0.01em;color:%s;white-space:nowrap}"
            ".mark .o{color:%s}"
            ".tag{margin-top:%dpx;font:600 %dpx/1 Anaheim;letter-spacing:0.36em;text-transform:uppercase;color:%s;white-space:nowrap}"
-           % (22 * s, 8 * s, 50 * s, word, RED, 14 * s, 15 * s, tag))
+           % (22 * s, 8 * s, 50 * s, word, C["red"], 14 * s, 15 * s, tag))
     body = ('<div class="lockup">%s<div><div class="mark">MODEL DEP<span class="o">O</span>T</div>'
-            '<div class="tag">%s</div></div></div>' % (svg(DESIGN, ICON * s), html.escape(TAGLINE)))
+            '<div class="tag">%s</div></div></div>'
+            % ('<img src="%s" width="%d" height="%d">' % (data_uri(master_svg(DESIGN, True)), ICON * s, ICON * s),
+               html.escape(TAGLINE)))
     return "<!doctype html><html><head><style>%s</style></head><body>%s</body></html>" % (css, body)
 
 

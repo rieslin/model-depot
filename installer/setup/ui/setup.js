@@ -1,43 +1,50 @@
-// The setup's page: five steps to install (ComfyUI, where, models and data, installing, finished), three to remove. It asks
-// the window (SetupForm.cs) for everything it needs over postMessage; ?demo shows it in a browser without the window,
+// The setup's page: five steps to install (ComfyUI, where, models and data, installing, finished), three to remove, and
+// ?update for the small window of a silent update (its progress only; the user's choice of the drafts, 2026-11-28). It
+// asks the window (SetupForm.cs) for everything it needs over postMessage; ?demo shows it in a browser without the window,
 // with sample answers.
 'use strict';
 
 const params = new URLSearchParams(location.search);
 const DEMO = params.has('demo') || !(window.chrome && window.chrome.webview);
 const UNINSTALL = params.has('uninstall');
+const UPDATE = params.has('update');
 
 // ---- words -------------------------------------------------------------------------------------------------------
 const WORDS = {
   tagline: ['<span class="cjk">安装程序</span> · {v}', 'SETUP · {v}'],
   tagline_remove: ['<span class="cjk">卸载</span>', 'UNINSTALL'],
-  meta: ['<span class="cjk">MODEL DEPOT · COMFYUI {c} · 本地模型 · 版本 {v}</span>', 'MODEL DEPOT · COMFYUI {c} · LOCAL MODEL · VERSION {v}'],
+  update_meta: ['MODEL DEPOT · <span class="cjk">更新到</span> {v}', 'MODEL DEPOT · UPDATING TO {v}'],
+  update_stopping: ['正在关闭 Model Depot', 'Closing Model Depot'],
+  update_verifying: ['正在核对文件', 'Checking the files'],
+  update_part: ['部件 {i} / {n}', 'Part {i} of {n}'],
+  minimize: ['最小化', 'Minimize'],
+  meta: ['<span class="cjk">MODEL DEPOT · 本地模型 · 版本 {v}</span>', 'MODEL DEPOT · LOCAL MODEL · VERSION {v}'],
   meta_remove: ['<span class="cjk">MODEL DEPOT · COMFYUI · 本地模型运行程序</span>', 'MODEL DEPOT · COMFYUI · LOCAL MODEL RUNTIME'],
+  meta_remove_existing: ['<span class="cjk">MODEL DEPOT · 本地模型运行程序</span>', 'MODEL DEPOT · LOCAL MODEL RUNTIME'],
   steps: [['ComfyUI', '安装位置', '模型与数据', '安装', '完成'], ['ComfyUI', 'Location', 'Models & Data', 'Install', 'Finish']],
   steps_remove: [['确认', '卸载', '完成'], ['Confirm', 'Remove', 'Finish']],
   comfy_title: ['ComfyUI', 'ComfyUI'],
-  comfy_lead: ['Model Depot 与 ComfyUI 共用同一个模型库。本机已装有 ComfyUI 时可直接沿用，不再另装一份。',
-    'Model Depot and ComfyUI share one model library. A ComfyUI already on this computer can be used instead of installing another.'],
-  comfy_existing: ['使用本机已有的 ComfyUI', 'Use the ComfyUI on this computer'],
-  comfy_bundled: ['安装自带的 ComfyUI 便携版', 'Install the bundled portable ComfyUI'],
-  comfy_bundled_note: ['ComfyUI {c}，含 {nodes} 个插件、{official} 个默认工作流与 {optional} 个可选工作流',
-    'ComfyUI {c}, with {nodes} custom nodes, {official} default and {optional} optional workflows'],
-  comfy_found_note: ['便携版 {c}', 'Portable {c}'],
-  comfy_found_plain: ['便携版', 'Portable'],
+  comfy_lead: ['Model Depot 与本机的 ComfyUI 共用同一个模型库。',
+    'Model Depot shares its model library with the ComfyUI on this computer.'],
+  comfy_found: ['ComfyUI {c}', 'ComfyUI {c}'],
+  comfy_found_plain: ['ComfyUI', 'ComfyUI'],
+  comfy_kind: { portable: ['便携版', 'Portable'], launcher: ['Comfy 桌面版', 'Comfy Desktop'], desktop: ['Comfy 桌面版', 'Comfy Desktop'],
+    manual: ['手动安装', 'Manual install'] },
   comfy_other: ['更改…', 'Change…'],
-  comfy_none: ['未在本机找到 ComfyUI。', 'No ComfyUI was found on this computer.'],
+  comfy_none: ['未在本机找到 ComfyUI', 'No ComfyUI was found on this computer'],
+  comfy_none_note: ['可从 ComfyUI 官网下载便携版，解压后选择其文件夹。', 'Download the portable ComfyUI from its official site, extract it, then choose its folder.'],
+  comfy_download: ['下载 ComfyUI', 'Download ComfyUI'],
   comfy_pick: ['选择文件夹…', 'Choose Folder…'],
   comfy_nodes_all: ['插件：{n} 个均已具备', 'Custom nodes: all {n} present'],
   comfy_nodes_some: ['插件：缺少 {m} 个（共 {n} 个）', 'Custom nodes: {m} of {n} missing'],
   comfy_older: ['版本较旧，部分默认工作流可能无法使用', 'An older version: some default workflows may not work'],
   comfy_library: ['模型库：沿用其模型文件夹', 'Model library: its models folder'],
   comfy_workflows: ['工作流：{k} 个放入「{workflow_folder}」文件夹', 'Workflows: {k} into a "{workflow_folder}" folder'],
+  comfy_workflows_own: ['工作流：{k} 个放入其工作流列表', 'Workflows: {k} into its workflow list'],
   comfy_missing_note: ['工作流放入单独的文件夹，原有文件不变。缺少的插件可在安装完成后经 ComfyUI 管理器安装，补齐之前用到它们的功能无法使用。',
     'The workflows go into a folder of their own; nothing already there changes. The missing custom nodes can be installed afterwards with ComfyUI Manager; the features that use them do not work until then.'],
   where_title: ['安装位置', 'Installation folder'],
-  where_lead: ['Model Depot、ComfyUI 与本地模型运行程序安装在同一文件夹中。路径中不宜包含中文或其他非英文字符。',
-    'Model Depot, ComfyUI and the local model runtime are installed in one folder. Use a path with English characters only.'],
-  where_lead_existing: ['Model Depot 与本地模型运行程序安装在同一文件夹中。路径中不宜包含中文或其他非英文字符。',
+  where_lead: ['Model Depot 与本地模型运行程序安装在同一文件夹中。路径中不宜包含中文或其他非英文字符。',
     'Model Depot and the local model runtime are installed in one folder. Use a path with English characters only.'],
   where_label: ['安装位置', 'Install to'],
   browse: ['浏览…', 'Browse…'],
@@ -50,18 +57,13 @@ const WORDS = {
     'Model Depot is already installed on this computer. Its program files are updated in place; settings, records and models are kept.'],
   part_app: ['Model Depot {v}', 'Model Depot {v}'],
   part_app_note: ['模型库管理、civitai 下载与资料卡', 'Model library, civitai downloads and model cards'],
-  part_comfy: ['ComfyUI {c}', 'ComfyUI {c}'],
-  part_comfy_note: ['含 {nodes} 个插件、{official} 个默认工作流与 {optional} 个可选工作流',
-    'With {nodes} custom nodes, {official} default workflows and {optional} optional ones'],
   part_comfy_existing: ['沿用 {p}；工作流放入其中的「{workflow_folder}」文件夹', 'Uses {p}; the workflows go into its "{workflow_folder}" folder'],
+  part_comfy_own: ['沿用 {p}；工作流放入其工作流列表', 'Uses {p}; the workflows go into its workflow list'],
   part_llm: ['本地模型运行程序', 'Local model runtime'],
   part_llm_note: ['llama.cpp，用于读取作者说明', 'llama.cpp, for reading the authors\' notes'],
-  part_tagger: ['PixAI 打标模型', 'PixAI Tagger'],
   data_title: ['模型与数据', 'Models and data'],
   data_lead: ['模型文件通常较大，可将模型库放在空间充足的磁盘上。', 'Model files are large: the model library can go on a drive with more room.'],
   library_label: ['模型库', 'Model library'],
-  library_help: ['ComfyUI 与 Model Depot 均从此处读取模型；按 ComfyUI 的类型建立子文件夹。',
-    'ComfyUI and Model Depot both read models from here; a sub-folder is made for each ComfyUI model type.'],
   library_fixed: ['沿用所选 ComfyUI 的模型文件夹；ComfyUI 与 Model Depot 均从此处读取模型。',
     'The chosen ComfyUI\'s models folder: ComfyUI and Model Depot both read models from here.'],
   data_label: ['数据文件夹', 'Data folder'],
@@ -77,7 +79,7 @@ const WORDS = {
   elapsed: ['已用时 {t}', 'Elapsed {t}'],
   left: ['剩余约 {t}', 'About {t} left'],
   part_names: { app: ['Model Depot', 'Model Depot'], python: ['Python', 'Python'], llm: ['本地模型运行程序', 'the local model runtime'],
-    comfyui: ['ComfyUI', 'ComfyUI'], library: ['PixAI 打标模型', 'the PixAI Tagger'], workflows: ['工作流', 'the workflows'] },
+    workflows: ['工作流', 'the workflows'] },
   done_title: ['安装完成', 'Installation complete'],
   done_lead: ['已在桌面与开始菜单中创建 Model Depot 与 ComfyUI 的快捷方式。', 'Shortcuts to Model Depot and ComfyUI are on the desktop and in the Start menu.'],
   done_lead_existing: ['已在桌面与开始菜单中创建 Model Depot 的快捷方式。', 'Shortcuts to Model Depot are on the desktop and in the Start menu.'],
@@ -111,7 +113,7 @@ const WORDS = {
     unpack_failed: ['解压失败：{detail}', 'Unpacking failed: {detail}'],
     update_incomplete: ['更新未完成。再次运行安装程序即可完成更新，设置、资料与模型不受影响。', 'The update did not finish. Run the setup again to complete it; settings, records and models are not affected.'],
     not_installed: ['未找到要卸载的程序。', 'The installation to remove was not found.'],
-    not_comfyui: ['所选文件夹不是 ComfyUI 便携版。', 'The chosen folder is not a portable ComfyUI.'],
+    not_comfyui: ['所选文件夹中未找到 ComfyUI。', 'No ComfyUI was found in the chosen folder.'],
     failed: ['出现错误：{detail}', 'An error occurred: {detail}'],
   },
   remove_title: ['卸载 Model Depot', 'Uninstall Model Depot'],
@@ -204,14 +206,14 @@ if (!DEMO) {
 const $ = (id) => document.getElementById(id);
 let info = null;
 let busy = false;           // an install or a removal is under way
-const form = { install: '', library: '', data: '', comfy: '', libraryEdited: false, dataEdited: false };   // comfy: an existing ComfyUI, or '' for the bundled one
+const form = { install: '', library: '', data: '', comfy: '', dataEdited: false };   // comfy: the portable ComfyUI chosen, '' until one is
 let checked = null;         // the window's answer about the places chosen
 
 function frame(step) {
   const names = t(UNINSTALL ? 'steps_remove' : 'steps');
   $('tagline').innerHTML = UNINSTALL ? t('tagline_remove') : th('tagline', { v: info.version });
   $('head-title').textContent = UNINSTALL ? 'UNINSTALL' : 'SETUP';
-  $('head-meta').innerHTML = UNINSTALL ? t('meta_remove') : th('meta', { v: info.version, c: info.comfyui });
+  $('head-meta').innerHTML = UNINSTALL ? t(info.kept.comfy_external ? 'meta_remove_existing' : 'meta_remove') : th('meta', { v: info.version });
   if (!UNINSTALL && step !== 3) $('head-count').textContent = String(step + 1).padStart(2, '0') + '/' + String(names.length).padStart(2, '0');
   if (UNINSTALL) $('head-count').textContent = '';
   fill($('steps'), names.map((name, i) => h('span', { class: 'type-tab' + (i < step ? ' done' : ''), 'aria-pressed': String(i === step) },
@@ -333,17 +335,16 @@ function gpuLine() {
   return h('li', { class: g.ok ? 'good' : 'warn' }, t(g.ok ? 'gpu_ok' : 'gpu_old', { name: g.name, driver: g.driver }));
 }
 
-// ---- ComfyUI: the one already on this computer, or the bundled one ---------------------------------------------------
-let comfyFound = null;      // the existing ComfyUI the first choice shows (found, or picked by hand)
+// ---- ComfyUI: the one on this computer ----------------------------------------------------------------------------
+// Any form of it (portable, Comfy Desktop, installed by hand), found in the usual places or picked by hand. The package
+// carries none: until one is chosen, the step offers ComfyUI's download page and the folder picker, and "Next" waits.
+// An installation an earlier package gave a ComfyUI of its own (found.own) keeps it as it is.
+let comfyFound = null;      // the ComfyUI chosen
 let comfyProblem = '';      // the folder picked by hand was not one
 function chooseExisting(found) { comfyFound = found; form.comfy = found.path; form.library = found.models; }
-function chooseBundled() {
-  form.comfy = '';
-  if (!form.libraryEdited) form.library = under(form.install, info.layout.library);
-}
 
 async function pickComfy(e) {
-  e.stopPropagation();
+  if (e) e.stopPropagation();
   const chosen = await pickFolder(comfyFound ? comfyFound.path + '\\' : '');
   if (!chosen) return;
   try {
@@ -355,77 +356,80 @@ async function pickComfy(e) {
   stepComfy();
 }
 
+// ComfyUI's download page, in the default browser (the window opens the address the package names)
+const downloadButton = () => btn(h('span', { class: 'ch-ext', html: esc(t('comfy_download')) + '<svg class="i"><use href="#i-external"/></svg>' }),
+  'line', (e) => { e.stopPropagation(); call('download'); }, { class: 'btn btn-line ch-btn' });
+
 // What a custom node the package carries does, in the page's language (installer\build.json, through the window).
 function nodeAbout(name) {
   const node = (info.product.custom_nodes || {})[name];
   return node && Array.isArray(node.about) ? node.about[LANG] || '' : '';
 }
 
-function choiceRow(on, off, title, note, end, onpick) {
-  const row = h('div', { class: 'choice' + (on ? ' on' : '') + (off ? ' off' : ''), role: 'radio', 'aria-checked': String(on),
-    'aria-disabled': off ? 'true' : null, tabindex: off ? '-1' : '0' },
-  h('span', { class: 'box' }), h('span', null, h('span', { class: 'ch-title' }, title), note ? h('small', { class: 'ch-note' }, note) : null), end);
-  if (!off) {
-    row.addEventListener('click', onpick);
-    row.addEventListener('keydown', (e) => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); onpick(); } });
-  }
-  return row;
+// The facts of the ComfyUI chosen: its custom nodes, its version, the library and the workflows; then the custom nodes
+// it lacks.
+function comfyFacts(f) {
+  const counts = info.counts || {};
+  const missing = f.missing || [];
+  const k = (counts.official || 0) + (counts.optional || 0);
+  return [
+    h('ul', { class: 'facts' },
+      h('li', { class: missing.length ? 'warn' : 'good' }, missing.length ? t('comfy_nodes_some', { n: f.nodes, m: missing.length }) : t('comfy_nodes_all', { n: f.nodes })),
+      f.older ? h('li', { class: 'warn' }, t('comfy_older')) : null,
+      h('li', null, t('comfy_library')),
+      h('li', null, t(f.own ? 'comfy_workflows_own' : 'comfy_workflows', { k }))),
+    missing.length ? h('div', { class: 'ch-missing' },
+      h('ul', { class: 'su-list' }, missing.map((name) => h('li', null, h('span', null, name), h('small', null, nodeAbout(name))))),
+      h('p', { class: 'su-note' }, t('comfy_missing_note'))) : null,
+  ];
 }
 
 function stepComfy() {
   frame(0);
   currentFields = [];
-  const counts = info.counts || {};
-  const f = comfyFound;
-  const existing = !!form.comfy;
-  const pick = btn(f ? t('comfy_other') : t('comfy_pick'), 'line', pickComfy, { class: 'btn btn-line ch-btn' });
-  const note = f ? f.path + ' · ' + (f.version ? t('comfy_found_note', { c: f.version }) : t('comfy_found_plain')) : t('comfy_none');
-  const missing = f ? f.missing || [] : [];
-  const detail = existing && f ? h('div', { class: 'ch-detail' },
-    h('ul', { class: 'facts' },
-      h('li', { class: missing.length ? 'warn' : 'good' }, missing.length ? t('comfy_nodes_some', { n: f.nodes, m: missing.length }) : t('comfy_nodes_all', { n: f.nodes })),
-      f.older ? h('li', { class: 'warn' }, t('comfy_older')) : null,
-      h('li', null, t('comfy_library')),
-      h('li', null, t('comfy_workflows', { k: (counts.official || 0) + (counts.optional || 0) }))),
-    missing.length ? h('div', { class: 'ch-missing' },
-      h('ul', { class: 'su-list' }, missing.map((name) => h('li', null, h('span', null, name), h('small', null, nodeAbout(name))))),
-      h('p', { class: 'su-note' }, t('comfy_missing_note'))) : null) : null;
-  body(
-    h('h2', null, t('comfy_title')),
-    h('p', { class: 'su-lead' }, t('comfy_lead')),
-    h('div', { class: 'choices ch-choices' },
-      h('div', { class: 'ch-group' },
-        choiceRow(existing, !f, t('comfy_existing'), note, pick, () => { chooseExisting(f); stepComfy(); }),
-        comfyProblem ? h('p', { class: 'su-help bad ch-problem' }, comfyProblem) : null,
-        detail),
-      choiceRow(!existing, false, t('comfy_bundled'),
-        t('comfy_bundled_note', { c: info.comfyui, nodes: counts.custom_nodes || 0, official: counts.official || 0, optional: counts.optional || 0 }),
-        h('span', { class: 'size' }, gb(partBytes('comfyui', 'workflows'))), () => { chooseBundled(); stepComfy(); })));
-  actions(grow(), btn(t('cancel'), 'line', closeWindow), btn(t('next'), 'solid', () => stepWhere(), { id: 'btn-next', disabled: existing && !f }));
+  const f = form.comfy ? comfyFound : null;
+  body(h('h2', null, t('comfy_title')), h('p', { class: 'su-lead' }, t('comfy_lead')), comfyRow(f));
+  actions(grow(), btn(t('cancel'), 'line', closeWindow), btn(t('next'), 'solid', () => stepWhere(), { id: 'btn-next', disabled: !f }));
+}
+
+// The download drawer's version row, alone (the user's choice of the drafts, 2026-11-28): the ComfyUI chosen with its
+// facts in the stock panel below; none found, the row says so and holds the download page and the folder picker. A
+// folder picked by hand that holds no ComfyUI is said under the row.
+const kindName = (f) => t('comfy_kind.' + (WORDS.comfy_kind[f.kind] ? f.kind : 'manual'));
+
+function comfyRow(f) {
+  const problem = comfyProblem ? h('p', { class: 'su-help bad ch-problem' }, comfyProblem) : null;
+  if (f) {
+    return h('div', { class: 'choices ch-choices ch-one' },
+      h('div', { class: 'choice on' }, h('span', null,
+        h('span', { class: 'ch-title' }, f.version ? t('comfy_found', { c: f.version }) : t('comfy_found_plain')),
+        h('small', { class: 'ch-note' }, f.path + ' · ' + kindName(f))),
+      btn(t('comfy_other'), 'line', pickComfy, { class: 'btn btn-line ch-btn' })),
+      problem, h('div', { class: 'ch-detail' }, comfyFacts(f)));
+  }
+  return h('div', { class: 'choices ch-choices ch-one' },
+    h('div', { class: 'choice ch-none' }, h('span', null,
+      h('span', { class: 'ch-title' }, t('comfy_none')), h('small', { class: 'ch-note' }, t('comfy_none_note'))),
+    h('span', { class: 'ch-btns' }, downloadButton(), btn(t('comfy_pick'), 'line', pickComfy, { class: 'btn btn-line ch-btn' }))),
+    problem);
 }
 
 function stepWhere() {
   frame(1);
   currentFields = ['install'];
-  const counts = info.counts || {};
+  const own = comfyFound && comfyFound.own;
   body(
     h('h2', null, t('where_title')),
-    h('p', { class: 'su-lead' }, t(form.comfy ? 'where_lead_existing' : 'where_lead')),
+    h('p', { class: 'su-lead' }, t('where_lead')),
     field(t('where_label'), 'install', null, () => {
-      if (!form.libraryEdited && !form.comfy) form.library = under(form.install, info.layout.library);
       if (!form.dataEdited) form.data = under(form.install, info.layout.data);
     }),
-    h('ul', { class: 'facts' }, h('li', null, t('need', { n: gb(info.bytes - (form.comfy ? partBytes('comfyui') : 0)) })), h('li', { id: 'facts-free' }, ''), gpuLine()),
+    h('ul', { class: 'facts' }, h('li', null, t('need', { n: gb(info.bytes) })), h('li', { id: 'facts-free' }, ''), gpuLine()),
     info.upgrade ? h('p', { class: 'su-note' }, t('upgrade')) : null,
     h('ul', { class: 'su-list' },
       h('li', null, h('span', null, t('part_app', { v: info.version }), h('small', null, t('part_app_note'))), h('span', { class: 'size' }, gb(partBytes('app', 'python')))),
-      form.comfy
-        ? h('li', null, h('span', null, 'ComfyUI', h('small', null, t('part_comfy_existing', { p: form.comfy }))), h('span', { class: 'size' }, gb(partBytes('workflows'))))
-        : h('li', null, h('span', null, t('part_comfy', { c: info.comfyui }), h('small', null, t('part_comfy_note', { nodes: counts.custom_nodes || 0, official: counts.official || 0, optional: counts.optional || 0 }))),
-          h('span', { class: 'size' }, gb(partBytes('comfyui', 'workflows')))),
-      h('li', null, h('span', null, t('part_llm'), h('small', null, t('part_llm_note'))), h('span', { class: 'size' }, gb(partBytes('llm')))),
-      partBytes('library') ? h('li', null, h('span', null, t('part_tagger'),
-        h('small', null, (info.product.bundled_models || []).map((p) => p.split('/').pop()).join(', '))), h('span', { class: 'size' }, gb(partBytes('library')))) : null));
+      h('li', null, h('span', null, 'ComfyUI', h('small', null, t(own ? 'part_comfy_own' : 'part_comfy_existing', { p: form.comfy }))), h('span', { class: 'size' }, gb(partBytes('workflows')))),
+      h('li', null, h('span', null, t('part_llm'), h('small', null, t('part_llm_note'))), h('span', { class: 'size' }, gb(partBytes('llm'))))));
   actions(btn(t('back'), 'line', () => stepComfy()), grow(), btn(t('cancel'), 'line', closeWindow), btn(t('next'), 'solid', () => stepData(), { id: 'btn-next', disabled: true }));
   recheck();
 }
@@ -444,8 +448,7 @@ function stepData() {
   body(
     h('h2', null, t('data_title')),
     h('p', { class: 'su-lead' }, t('data_lead')),
-    form.comfy ? fixedField(t('library_label'), 'library', t('library_fixed'))
-      : field(t('library_label'), 'library', t('library_help'), () => { form.libraryEdited = true; }),
+    fixedField(t('library_label'), 'library', t('library_fixed')),
     field(t('data_label'), 'data', t('data_help'), () => { form.dataEdited = true; }),
     h('p', { class: 'su-note', html: inbox.files ? th('inbox_some', { n: inbox.files, size: gb(inbox.bytes) }) : th('inbox_none') }));
   actions(btn(t('back'), 'line', () => stepWhere()), grow(), btn(t('cancel'), 'line', closeWindow),
@@ -500,7 +503,7 @@ let onProgress = () => {};
 function stepDone() {
   frame(4);
   const open = h('input', { type: 'checkbox', checked: true });
-  body(h('h2', null, t('done_title')), h('p', { class: 'su-lead' }, t(form.comfy ? 'done_lead_existing' : 'done_lead')),
+  body(h('h2', null, t('done_title')), h('p', { class: 'su-lead' }, t(comfyFound && comfyFound.own ? 'done_lead' : 'done_lead_existing')),
     h('label', { class: 'su-tick opt-check' }, open, t('open_now')),
     h('p', { class: 'su-note', style: 'margin-top:18px' }, t('done_note')));
   actions(grow(), btn(t('finish'), 'solid', async () => {
@@ -556,6 +559,7 @@ function stepRemoveFailed(code, detail) {
 
 // ---- events from the window ------------------------------------------------------------------------------------------
 onEvent = async (m) => {
+  if (UPDATE) { if (m.event === 'progress') onProgress(m); return; }      // the window closes itself at the end
   if (m.event === 'progress') onProgress(m);
   else if (m.event === 'done') { busy = false; if (UNINSTALL) stepRemoved(); else stepDone(); }
   else if (m.event === 'cancelled') { busy = false; stepFailed('', '', true); }
@@ -567,20 +571,52 @@ onEvent = async (m) => {
   }
 };
 
+// ---- the small window of a silent update --------------------------------------------------------------------------
+// The block head says UPDATE and the share done; below, the step, the gauge and the facts. It cannot be closed; the
+// window closes itself and opens Model Depot when the work ends.
+function startUpdate() {
+  document.documentElement.classList.add('upd');
+  $('head-title').textContent = 'UPDATE';
+  $('head-count').textContent = '0%';
+  $('head-meta').innerHTML = th('update_meta', { v: info.version });
+  $('head-title').parentNode.append(h('button', { class: 'upd-min', type: 'button', title: t('minimize'), 'aria-label': t('minimize'),
+    onclick: () => call('window', { action: 'min' }), html: '<svg class="i"><use href="#i-win-min"/></svg>' }));
+  const now = h('div', { class: 'upd-line' }, t('update_stopping'));
+  const bar = h('i');
+  const part = h('li', { hidden: true });
+  const took = h('li', null, t('elapsed', { t: '00:00' }));
+  const left = h('li', { hidden: true });
+  body(now, h('div', { class: 'su-gauge' }, bar), h('ul', { class: 'facts' }, part, took, left));
+  onProgress = (m) => {
+    const share = m.total ? Math.min(1, m.done / m.total) : 0;
+    $('head-count').textContent = Math.floor(share * 100) + '%';
+    bar.style.width = (share * 100).toFixed(1) + '%';
+    now.textContent = m.stage === 'stop' ? t('update_stopping') : m.stage === 'verify' ? t('update_verifying')
+      : m.stage === 'configure' ? t('configuring') : t('unpacking', { part: t('part_names.' + m.part) });
+    if (m.count) { part.hidden = false; part.textContent = t('update_part', { i: m.index, n: m.count }); }
+    took.textContent = t('elapsed', { t: clock(m.elapsed || 0) });
+    left.textContent = share > 0.03 && share < 1 ? t('left', { t: clock(m.elapsed / share - m.elapsed) }) : '';
+    left.hidden = !left.textContent;
+  };
+  if (DEMO) onProgress({ stage: 'unpack', part: 'llm', done: 0.41e9, total: 0.75e9, elapsed: 9, index: 2, count: 3 });
+  else call('run');           // the window starts the work once the page is there to show it
+}
+
 // ---- start -----------------------------------------------------------------------------------------------------------
 async function start() {
-  info = await call('info');
+  info = UPDATE && DEMO ? { lang: params.get('lang') || 'zh', version: '0.6.9' } : await call('info');
   LANG = info.lang === 'en' ? 1 : 0;
   if (params.get('lang')) LANG = params.get('lang') === 'en' ? 1 : 0;
   document.documentElement.lang = LANG ? 'en' : 'zh-CN';
+  if (UPDATE) { startUpdate(); return; }
   if (UNINSTALL) { stepRemove(); return; }
   const p = info.product;
   NAMED = { inbox: p.inbox_folder, workflow_folder: p.workflow_folder, min_driver: p.min_driver, min_gpu: p.min_gpu };
   Object.assign(form, info.defaults);
-  // an existing ComfyUI is offered first; an update keeps the choice the installation made
-  const c = info.comfy || { found: [], own: true };
-  if (c.found.length && (!info.upgrade || !c.own)) chooseExisting(c.found[0]);
-  else { comfyFound = c.found[0] || null; form.comfy = ''; }
+  // the first one found; an update finds the installation's own choice first
+  const found = (info.comfy && info.comfy.found) || [];
+  if (found.length) chooseExisting(found[0]);
+  else { comfyFound = null; form.comfy = ''; }
   const step = params.get('step');
   if (DEMO && step) Demo.show(step);
   else stepComfy();
@@ -603,8 +639,7 @@ const Demo = {
     const layout = { library: 'ComfyUI\\ComfyUI\\models', data: 'data' };
     const install = 'C:\\' + (product.app_folder || '');
     const parts = manifest ? manifest.parts.map((p) => ({ name: p.name, bytes: p.bytes }))
-      : [{ name: 'app', bytes: 52e6 }, { name: 'python', bytes: 40e6 }, { name: 'llm', bytes: 700e6 }, { name: 'comfyui', bytes: 6.2e9 },
-        { name: 'library', bytes: 1.95e9 }, { name: 'workflows', bytes: 1e6 }];
+      : [{ name: 'app', bytes: 52e6 }, { name: 'python', bytes: 40e6 }, { name: 'llm', bytes: 700e6 }, { name: 'workflows', bytes: 1e6 }];
     const portable = this.home + '\\ComfyUI_windows_portable';
     this.missing = nodes.slice(-3);
     this.info = {
@@ -613,7 +648,7 @@ const Demo = {
       comfyui: manifest ? manifest.comfyui : '0.42.5',
       bytes: parts.reduce((n, p) => n + p.bytes, 0),
       counts: manifest ? manifest.counts : { custom_nodes: nodes.length, official: 6, optional: 20 },
-      comfy: { own: true, found: [{ path: portable, version: '0.37.0', older: false, models: portable + '\\ComfyUI\\models', nodes: nodes.length, missing: [] }] },
+      comfy: { found: [{ path: portable, version: '0.42.5', older: false, own: false, kind: 'portable', models: portable + '\\ComfyUI\\models', nodes: nodes.length, missing: [] }] },
       defaults: { install, library: under(install, layout.library), data: under(install, layout.data) },
       gpu: { name: 'NVIDIA GeForce RTX 4060', driver: '581.57', ok: true, problem: '' },
       inbox: { path: this.home + '\\Downloads\\Model Depot Setup\\' + (product.inbox_folder || ''), files: 6, bytes: 41.0 * 1024 ** 3 },
@@ -632,7 +667,7 @@ const Demo = {
     }
     if (cmd === 'comfy') {
       if (!/comfy/i.test(args.path)) throw Object.assign(new Error('not_comfyui'), { code: 'not_comfyui', detail: args.path });
-      return { path: args.path.replace(/[\\/]+$/, ''), version: '0.36.2', older: true, models: args.path.replace(/[\\/]+$/, '') + '\\ComfyUI\\models',
+      return { path: args.path.replace(/[\\/]+$/, ''), version: '0.36.2', older: true, own: false, kind: 'portable', models: args.path.replace(/[\\/]+$/, '') + '\\ComfyUI\\models',
         nodes: this.info.counts.custom_nodes, missing: this.missing };
     }
     const install = this.info.defaults.install;
@@ -641,12 +676,24 @@ const Demo = {
   },
   show(step) {
     const other = this.home + '\\AI\\ComfyUI_windows_portable';
-    if (step === 'comfy-missing') { chooseExisting({ path: other, version: '0.36.2', older: true,
+    if (step === 'comfy-missing') { chooseExisting({ path: other, version: '0.36.2', older: true, own: false, kind: 'portable',
       models: other + '\\ComfyUI\\models', nodes: this.info.counts.custom_nodes, missing: this.missing }); stepComfy(); }
-    else if (step === 'comfy-none') { comfyFound = null; chooseBundled(); stepComfy(); }
+    else if (step === 'comfy-none') { comfyFound = null; form.comfy = ''; stepComfy(); }
+    else if (step === 'comfy-bad') {
+      comfyFound = null; form.comfy = '';
+      comfyProblem = t('problem.not_comfyui');
+      stepComfy();
+    }
+    else if (step === 'comfy-own') {
+      // an installation an earlier package gave a ComfyUI of its own, updated
+      const own = this.info.defaults.install + '\\ComfyUI';
+      this.info.upgrade = true;
+      chooseExisting({ path: own, version: '0.42.5', older: false, own: true, kind: 'portable', models: own + '\\ComfyUI\\models', nodes: this.info.counts.custom_nodes, missing: [] });
+      stepComfy();
+    }
     else if (step === 'where') stepWhere();
     else if (step === 'data') stepData();
-    else if (step === 'installing') { stepInstalling(); onProgress({ stage: 'unpack', part: 'comfyui', done: 4.2e9, total: 8.94e9, elapsed: 72 }); busy = true; }
+    else if (step === 'installing') { stepInstalling(); onProgress({ stage: 'unpack', part: 'llm', done: 0.42e9, total: 0.79e9, elapsed: 12 }); busy = true; }
     else if (step === 'done') stepDone();
     else if (step === 'failed') stepFailed('comfyui_running', 'python.exe (1234)');
     else if (step === 'cancel') { this.show('installing'); onEvent({ event: 'close-request' }); }

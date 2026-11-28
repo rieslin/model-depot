@@ -31,6 +31,29 @@ namespace ModelDepotSetup
 
         [DllImport("shell32.dll")]
         static extern int SHGetKnownFolderPath([MarshalAs(UnmanagedType.LPStruct)] Guid rfid, uint dwFlags, IntPtr hToken, out IntPtr ppszPath);
+
+        // The file a process runs from, or null: asks with the least right, so other users' and elevated processes answer too.
+        public static string ImagePath(int pid)
+        {
+            var h = OpenProcess(0x1000, false, pid);     // PROCESS_QUERY_LIMITED_INFORMATION
+            if (h == IntPtr.Zero) return null;
+            try
+            {
+                var name = new System.Text.StringBuilder(1024);
+                int size = name.Capacity;
+                return QueryFullProcessImageName(h, 0, name, ref size) ? name.ToString(0, size) : null;
+            }
+            finally { CloseHandle(h); }
+        }
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        static extern IntPtr OpenProcess(uint access, bool inherit, int pid);
+
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+        static extern bool QueryFullProcessImageName(IntPtr process, int flags, System.Text.StringBuilder name, ref int size);
+
+        [DllImport("kernel32.dll")]
+        static extern bool CloseHandle(IntPtr handle);
     }
 
     // A problem the page names to the user: a code from the page's own word list, and what it concerns.

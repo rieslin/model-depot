@@ -1,0 +1,7 @@
+{
+  "default": "en",
+  "languages": [
+    { "code": "zh-CN", "name": "中文", "fallback": ["en"] },
+    { "code": "en", "name": "English", "fallback": [] }
+  ]
+}

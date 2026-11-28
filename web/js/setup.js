@@ -5,6 +5,7 @@ import { h, fill, formatBytes } from './dom.js';
 import { t, textIn, languages } from './i18n.js';
 import { pickPath } from './picker.js';
 import { pageSetting } from './ui.js';
+import { onUpdates, setUpdateMode, takeGoto, updateMode, updateSection } from './update.js';
 
 const SOURCE_KEYS = { builtin: 'setup.source_builtin', extra: 'setup.source_extra', output: 'setup.source_output', unlisted: 'setup.source_unlisted',
   manual: 'setup.source_manual', saved: 'setup.source_saved' };
@@ -32,6 +33,8 @@ export function renderSetup(root, ctx) {
     endpointUrl: cfg.reader.endpoint.url || '',
     endpointModel: cfg.reader.endpoint.model || '',
     endpointKey: '',
+    updateMode: updateMode(),     // the window's setting, saved with the page
+    updateTouched: false,
   };
   const messages = { detect: null, add: null, env: null, save: null, probe: null, install: null };
   let system = null;            // the proxy Windows is set to use (/api/ui/network), shown beside "use the system proxy"
@@ -39,6 +42,16 @@ export function renderSetup(root, ctx) {
   let reader = null;            // what /api/ui/reader says: the card, the recommendation, a download under way
   let readerTimer = null;
   let statusNode = null;        // the local model's state, refreshed in place while the page is open (no redraw of the form)
+  // the program's updates: refreshed in place on every state the window sends (a download sends up to a hundred)
+  const updatesNode = h('div', { class: 'upd-wrap' });
+  function fillUpdates() {
+    if (!form.updateTouched) form.updateMode = updateMode();
+    fill(updatesNode, updateSection(ctx.state.version, form, (name, value, current, label, onPick) => h('label', null,
+      h('input', { type: 'radio', name, checked: current === value,
+        onchange: () => { form.updateTouched = true; onPick(value); fillUpdates(); } }), label)));
+    if (updatesNode.firstChild && updatesNode.isConnected && takeGoto()) updatesNode.scrollIntoView({ block: 'start' });
+  }
+  const stopUpdates = onUpdates(() => { if (root.isConnected) fillUpdates(); else stopUpdates(); });
 
   async function fetchReader() {
     try {
@@ -205,6 +218,7 @@ export function renderSetup(root, ctx) {
           endpoint: { url: form.endpointUrl, model: form.endpointModel, key: form.endpointKey },
         },
       });
+      if (form.updateTouched) await setUpdateMode(form.updateMode);
       messages.save = null;
       await ctx.onSaved();
     } catch (e) {
@@ -521,6 +535,7 @@ export function renderSetup(root, ctx) {
       netResults(),
 
       ctx.firstRun ? null : readerSection(),
+      ctx.firstRun ? null : updatesNode,
 
       // the end of the page: where the data is, and the buttons, under a rule without a heading (the user's choice,
       // 2026-10-03: a heading 「保存」 over a button 「保存」 said the same thing twice)
@@ -534,6 +549,7 @@ export function renderSetup(root, ctx) {
   }
 
   draw();
+  fillUpdates();
   loadSystem();
   if (!ctx.firstRun) loadReader();
   // a first start after the Windows setup: the folders came from install.json without their file counts, and the

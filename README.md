@@ -9,7 +9,7 @@
 
 Model Depot is a local manager for image-generation models. It takes stock of the Checkpoints, diffusion models, LoRAs, VAEs and other model files on your computer, identifies each one by its fingerprint against [civitai](https://civitai.com), downloads and updates models from civitai, and keeps a card of recommended settings for every model. Image programs such as [ComfyUI](https://github.com/Comfy-Org/ComfyUI) can read the model list and the settings over a local API. Everything is stored on your own computer.
 
-Version 0.6.6 · Windows app and Windows installer · English and Chinese interface · [GNU GPL 3.0](LICENSE)
+Version 0.6.9 · Windows app and Windows installer · English and Chinese interface · [GNU GPL 3.0](LICENSE)
 
 ## Features
 
@@ -44,9 +44,9 @@ Version 0.6.6 · Windows app and Windows installer · English and Chinese interf
 
 ### Install with the Windows installer
 
-The setup installs Model Depot together with its own Python, a portable ComfyUI with custom nodes and workflows, llama.cpp for the local language model and the PixAI tagger model, without downloading anything during installation. When a portable ComfyUI is already on the computer, the setup offers to use it instead of installing another: nothing of it changes, the workflows go into a "Model Depot" folder of its workflow list, and the custom nodes it lacks are listed for installing with ComfyUI Manager. The setup asks where to install, where the model library goes and where Model Depot keeps its data. Model files are not included: put them into the `Model Inbox` folder beside the setup, and Model Depot sorts them into the library on first start once you confirm. The bundled ComfyUI carries a short list of custom nodes, each for a reason (ComfyUI-GGUF for GGUF model files, the PixAI tagger, Impact Pack and Subpack, controlnet_aux), and the Visual C++ runtime files ComfyUI and llama.cpp need. Running a newer setup updates the program in place; ComfyUI's settings, its launch scripts, custom nodes added by other programs or by hand, and workflows you changed are kept. Uninstalling removes only the custom nodes the setup brought.
+Model Depot works with the ComfyUI already on your computer and shares its model library. The setup finds it, whether it is the portable package, a Comfy Desktop installation or one installed by hand, or lets you choose its folder; if there is none, it opens ComfyUI's official download page, and you choose the folder once ComfyUI is installed. The setup installs Model Depot with its own Python and llama.cpp for the local language model, without downloading anything during installation, and asks where to install and where Model Depot keeps its data. Nothing of the ComfyUI changes: the default and optional workflows go into a "Model Depot" folder of its workflow list, and the custom nodes they use that it lacks (ComfyUI-GGUF for GGUF model files, the PixAI tagger, Impact Pack and Subpack, controlnet_aux) are listed for installing with ComfyUI Manager. Model files are not included: put them into the `Model Inbox` folder beside the setup, and Model Depot sorts them into the library on first start once you confirm. Running a newer setup updates the program in place, and workflows you changed are kept. Model Depot also looks for new versions of itself (Settings, Updates): only the parts that changed are downloaded, and they are installed when Model Depot restarts. Uninstalling leaves the ComfyUI as it is.
 
-Requirements: Windows 10 or 11, an NVIDIA RTX 20 series graphics card or later with driver 580 or later, and about 9 GB of free space plus room for the models. The setup is not digitally signed, so Windows may ask for confirmation the first time it runs.
+Requirements: Windows 10 or 11, a ComfyUI, an NVIDIA RTX 20 series graphics card or later with driver 580 or later, and about 1 GB of free space. The setup is not digitally signed, so Windows may ask for confirmation the first time it runs.
 
 ### From source
 
@@ -113,7 +113,8 @@ Lists that follow the outside world ship in `depot/catalog`: the recommended loc
 |---|---|
 | `depot/` | The server: scanning, fingerprints, civitai, downloads, cards, the API (Python, aiohttp) |
 | `web/` | The page: native ES modules without a build step, fonts served locally |
-| `desktop/` | The Windows app (C#, WinForms, WebView2, .NET Framework 4.8); the built files in `desktop/app/` are committed |
+| `desktop/` | The Windows app (C#, WinForms, WebView2, .NET Framework 4.8); the window kernel it is built on is in `desktop/kit/`; the built files in `desktop/app/` are committed |
+| `config/`, `strings/` | The Windows app's factory configuration and its own text (Chinese, English) |
 | `installer/` | The Windows installer: `build.py` stages and packs every part, `compile.py` builds the two executables, `setup/` is the setup program |
 | `scripts/` | The Windows start and stop scripts |
 

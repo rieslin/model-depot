@@ -9,7 +9,7 @@
 
 Model Depot 是本机图像生成模型的管理程序。它清点电脑上的 Checkpoint、扩散模型、LoRA、VAE 等模型文件，凭文件指纹与 [civitai](https://civitai.com) 核对每个文件的来源，从 civitai 下载和更新模型，并为每个模型保存一张推荐参数资料卡。[ComfyUI](https://github.com/Comfy-Org/ComfyUI) 等出图程序可经本地接口读取模型清单与推荐参数。全部数据保存在本机。
 
-版本 0.6.6 · 提供 Windows 应用与 Windows 安装包 · 中英文界面 · [GNU GPL 3.0](LICENSE)
+版本 0.6.9 · 提供 Windows 应用与 Windows 安装包 · 中英文界面 · [GNU GPL 3.0](LICENSE)
 
 ## 功能
 
@@ -44,9 +44,9 @@ Model Depot 是本机图像生成模型的管理程序。它清点电脑上的 C
 
 ### 用 Windows 安装包安装
 
-安装包一并装入 Model Depot 及其自用的 Python、含插件与工作流的 ComfyUI 便携版、本地语言模型的运行程序 llama.cpp，以及 PixAI 打标模型，安装过程无需联网。本机已装有 ComfyUI 便携版时，安装程序可直接沿用，不再另装一份：该 ComfyUI 的原有文件不变，工作流放入其工作流列表中的「Model Depot」文件夹，缺少的插件在安装时列出，可经 ComfyUI 管理器安装。安装时选择安装位置、模型库位置与 Model Depot 的数据文件夹。安装包不含模型文件：将模型文件放入安装包旁的 `Model Inbox` 文件夹，Model Depot 首次启动时列出各文件将移入的位置，确认后移入模型库。自带的 ComfyUI 只带少数插件，每个都有用途（GGUF 格式模型所需的 ComfyUI-GGUF、PixAI 打标、Impact Pack 与 Subpack、controlnet_aux），并附 ComfyUI 与 llama.cpp 所需的 Visual C++ 运行库文件。运行新版安装包即在原位置更新；ComfyUI 的设置、启动脚本、其他程序或手动安装的插件，以及修改过的工作流均保留。卸载只删除安装包自带的插件。
+Model Depot 与本机已有的 ComfyUI 共用同一个模型库。安装程序自动查找本机的 ComfyUI（便携版、Comfy 桌面版或手动安装的均可），也可手动选择其文件夹；本机没有 ComfyUI 时，安装程序打开 ComfyUI 官方的下载页面，装好后再选择其文件夹。安装包装入 Model Depot 及其自用的 Python 与本地语言模型的运行程序 llama.cpp，安装过程无需联网；安装时选择安装位置与 Model Depot 的数据文件夹。所选 ComfyUI 的原有文件不变：默认工作流与可选工作流放入其工作流列表中的「Model Depot」文件夹，工作流用到而该 ComfyUI 缺少的插件（GGUF 格式模型所需的 ComfyUI-GGUF、PixAI 打标、Impact Pack 与 Subpack、controlnet_aux）在安装时列出，可经 ComfyUI 管理器安装。安装包不含模型文件：将模型文件放入安装包旁的 `Model Inbox` 文件夹，Model Depot 首次启动时列出各文件将移入的位置，确认后移入模型库。运行新版安装包即在原位置更新，修改过的工作流保留。Model Depot 也会检查自身的新版本（设置中的「程序更新」）：只下载有变化的部分，在重新启动时安装。卸载时 ComfyUI 保持原样。
 
-系统要求：Windows 10 或 11；NVIDIA RTX 20 系列或更新的显卡，驱动 580 或更新；约 9 GB 可用空间，模型另需空间。安装程序未经数字签名，首次运行时 Windows 可能要求确认。
+系统要求：Windows 10 或 11；本机已装有 ComfyUI；NVIDIA RTX 20 系列或更新的显卡，驱动 580 或更新；约 1 GB 可用空间。安装程序未经数字签名，首次运行时 Windows 可能要求确认。
 
 ### 从源代码运行
 
@@ -113,7 +113,8 @@ Model Depot 写入的全部内容都在一个数据文件夹中：默认为项�
 |---|---|
 | `depot/` | 后台程序：扫描、指纹、civitai、下载、资料卡、接口（Python，aiohttp） |
 | `web/` | 页面：原生 ES 模块，无构建步骤，字体由本地提供 |
-| `desktop/` | Windows 应用（C#、WinForms、WebView2、.NET Framework 4.8）；编译结果 `desktop/app/` 保存在仓库中 |
+| `desktop/` | Windows 应用（C#、WinForms、WebView2、.NET Framework 4.8）；所用的窗口内核位于 `desktop/kit/`；编译结果 `desktop/app/` 保存在仓库中 |
+| `config/`、`strings/` | Windows 应用的出厂配置与自身的界面文字（中文、英文） |
 | `installer/` | Windows 安装包：`build.py` 暂存并打包各部分，`compile.py` 编译两个程序，`setup/` 为安装程序 |
 | `scripts/` | Windows 的启动与停止脚本 |
 

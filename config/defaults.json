@@ -1,0 +1,64 @@
+{
+  "_note": "The window's factory configuration (app-base kit, format tools/kit/contract/shell.schema.json). Model Depot's own settings are not here: they are in the data folder's config.json, read by depot/config.py. Text values are keys of strings/.",
+  "_env": {
+    "MODEL_DEPOT_DEVTOOLS": "shell.devtools"
+  },
+  "shell": {
+    "_data_dir": "The window's own files (remembered place, browser profile, the loading screen's base models), the folder earlier versions used; Model Depot's data folder is separate (depot/paths.py)",
+    "data_dir": "%LOCALAPPDATA%\\Model Depot",
+    "log_days": 14,
+    "devtools": false,
+    "icon": "desktop/ModelDepot.ico",
+    "window": {
+      "title": "app.name",
+      "title_from_document": true,
+      "size": [1440, 900],
+      "min_size": [1100, 700],
+      "maximizable": true,
+      "remember": true,
+      "too_small": "maximize",
+      "max_screen_share": 0.94
+    },
+    "titlebar": "page",
+    "close": "hide",
+    "close_ack_ms": 2000,
+    "tray": {
+      "_menu": "The menu is drawn by the product in the page's style (ShowTrayMenu); these entries stand for it",
+      "enabled": true,
+      "tooltip": "app.name",
+      "left_click": "open",
+      "hidden_hint": "tray.hint",
+      "balloon_ms": 8000,
+      "menu": [
+        { "label": "tray.open", "action": "open" },
+        { "label": "tray.exit", "action": "quit" }
+      ]
+    },
+    "autostart": { "available": false, "hidden": false },
+    "guard": { "enabled": false },
+    "page": { "host": "model-depot.localhost", "dir": ".", "entry": "desktop/loader.html", "origins": [] },
+    "webview": {
+      "arguments": "",
+      "runtime_download": "https://go.microsoft.com/fwlink/p/?LinkId=2124703"
+    },
+    "allowed_roots": [],
+    "engine": null,
+    "_update": "Updates in parts (app-base 04 section 6; the owner's decisions of 2026-11-28): the shared store of the private apps; the kernel downloads only the parts whose part_version differs from the record in install.json beside run.py, and the setup (installer/setup) installs them. A copy without that record (one run from its repository) checks, finds none, and shows nothing of it",
+    "update": {
+      "manifests": ["https://updates.stm331.com/model-depot/latest.json"],
+      "proxy": "system",
+      "installer_args": "--silent --open --parts \"{folder}\"",
+      "installer_args_on_quit": "--silent --parts \"{folder}\"",
+      "parts_file": "install.json"
+    }
+  },
+  "interface": { "scales": [100], "scale_default": 100 },
+  "settings": {
+    "general": {
+      "language": { "type": "string", "default": "system", "_note": "Follows Model Depot's own language (depot/config.py), set by the page and at start" }
+    },
+    "update": {
+      "mode": { "type": "string", "default": "notify", "enum": ["notify", "auto", "off"], "_note": "The owner's choice of 2026-11-28: a new version is shown, not fetched; set on the settings page" }
+    }
+  }
+}

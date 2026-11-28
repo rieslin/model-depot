@@ -435,6 +435,9 @@ class Server:
             # the names a card's sampler and scheduler are chosen from when it is edited (ComfyUI's)
             "samplers": list(card_samples.COMFY_SAMPLERS), "schedulers": list(card_samples.COMFY_SCHEDULERS),
             "families": families,
+            # an installation that the window can update in parts: the setup's record of the installed parts is there
+            # (install.json "parts"); a copy run from its repository has none, and the page shows nothing of updates
+            "updatable": isinstance(paths_mod.install_info().get("parts"), dict),
             "page": advanced.group("page"),
             "limits": {"text": cards.MAX_TEXT, "info": library_mod.MAX_INFO, "trigger": cards.MAX_TRIGGER,
                        "picture_mb": advanced.get("server.max_picture_mb"), "picture_types": list(self._PICTURE_TYPES),
