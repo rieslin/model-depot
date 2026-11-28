@@ -1,3 +1,7 @@
 # Windows scripts keep Windows line endings wherever the repository is checked out.
 *.cmd text eol=crlf
 *.ps1 text eol=crlf
+# Files the package ships as they are checked out: the same bytes from every checkout, so an unchanged part keeps its
+# fingerprint and part_version (installer/build.py) and is not downloaded again.
+installer/licenses/** text eol=crlf
+installer/workflows/** text eol=crlf

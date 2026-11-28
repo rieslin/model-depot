@@ -33,6 +33,7 @@ namespace AppBase.Kit
         public const string LogsFolder = "logs";
         public const string UpdatesFolder = "updates";
         public const string UpdateListFile = "update.json";
+        public const string OffscreenDownloadsFolder = "downloads";
         public const string UpdatePlatform = "windows-x64";
         public const int MediaChunkBytes = 4194304;
         public const int ShutdownExitMs = 3000;

@@ -33,6 +33,8 @@ namespace ModelDepotSetup
     {
         const int PageWaitMs = 20000;
         static readonly Color Paper = Color.FromArgb(0xf3, 0xf3, 0xf2);
+        // the system's language, for the message boxes shown when the page cannot be (the page itself follows Engine's Lang)
+        static bool Chinese => System.Globalization.CultureInfo.CurrentUICulture.Name.StartsWith("zh", StringComparison.OrdinalIgnoreCase);
         const string Host = "setup.model-depot";
 
         readonly WebView2 web = new WebView2();
@@ -139,9 +141,9 @@ namespace ModelDepotSetup
             catch (WebView2RuntimeNotFoundException)
             {
                 // Windows 11 has it; an older Windows 10 may not
-                var answer = MessageBox.Show(this,
-                    "Model Depot 安装程序需要 Microsoft Edge WebView2 运行库才能显示界面。是否打开微软的下载页面？安装完成后，请重新运行本安装程序。\n\n" +
-                    "Model Depot Setup needs the Microsoft Edge WebView2 Runtime to show its window. Open Microsoft's download page? Run this setup again once it is installed.",
+                var answer = MessageBox.Show(this, Chinese
+                    ? "Model Depot 安装程序需要 Microsoft Edge WebView2 运行时才能显示界面。安装后请重新运行本安装程序。是否打开 Microsoft 的下载页面？"
+                    : "Model Depot Setup needs the Microsoft Edge WebView2 Runtime to show its window. After installing it, run Setup again. Open Microsoft's download page?",
                     "Model Depot", MessageBoxButtons.YesNo, MessageBoxIcon.Information);
                 if (answer == DialogResult.Yes)
                     try { System.Diagnostics.Process.Start("https://go.microsoft.com/fwlink/p/?LinkId=2124703"); } catch { }
@@ -150,7 +152,7 @@ namespace ModelDepotSetup
             }
             catch (Exception ex)
             {
-                MessageBox.Show(this, "Model Depot Setup could not open its window.\nModel Depot 安装程序无法打开窗口。\n\n" + ex.Message, "Model Depot");
+                MessageBox.Show(this, (Chinese ? "Model Depot 安装程序无法打开窗口。" : "Model Depot Setup could not open its window.") + "\n\n" + ex.Message, "Model Depot");
                 Close();
                 return;
             }

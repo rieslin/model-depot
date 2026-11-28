@@ -482,7 +482,6 @@ export function renderSetup(root, ctx) {
           languages().map((lang) => h('option', { value: lang, selected: form.language === lang }, textIn(lang, 'meta.lang_name'))))),
 
       h('h2', null, t('setup.models')),
-      h('p', null, t('setup.models_intro')),
       h('h3', null, t('setup.comfy_heading')),
       h('p', { class: 'dim' }, t('setup.comfy_help')),
       h('div', { class: 'field' }, h('span', null, t('setup.comfy_dir')), comfyInput,
@@ -490,7 +489,6 @@ export function renderSetup(root, ctx) {
         h('button', { class: 'primary', onclick: detect }, t('setup.read'))),
       h('div', { class: 'field' }, h('span', null, t('setup.models_dir')), modelsInput,
         h('button', { onclick: async () => { const p = await pickPath({ start: form.modelsDir || form.comfyDir }); if (p) { form.modelsDir = p; draw(); } } }, t('common.browse'))),
-      h('p', { class: 'dim' }, t('setup.models_dir_help')),
       note(messages.detect),
       detectionNotes(),
 

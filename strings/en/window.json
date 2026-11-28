@@ -2,7 +2,7 @@
   "app.name": "Model Depot",
   "kit.webview_missing": "The Microsoft Edge WebView2 Runtime is missing on this computer, or it did not start.",
   "kit.close_confirm": "Exit Model Depot?\n\nThe background program stops as well.",
-  "kit.guard_stopped": "Model Depot quit unexpectedly several times and is no longer reopened automatically.",
+  "kit.guard_stopped": "Model Depot quit unexpectedly several times and will no longer reopen automatically.",
   "error.internal": "An internal error occurred.",
   "theme.light": "Light",
   "loader.app_starting": "Starting Model Depot…",

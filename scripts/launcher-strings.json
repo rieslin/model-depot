@@ -5,11 +5,11 @@
   "pick_title": ["选择 python.exe", "Choose python.exe"],
   "python_bad": ["该 Python 无法运行本程序：\n{0}\n\n{1}", "This Python cannot run Model Depot:\n{0}\n\n{1}"],
   "need_packages": ["首次启动需准备运行环境：在程序文件夹内创建 .venv 文件夹，并下载 aiohttp 与 Pillow（需联网，约一分钟）。\n\n是否现在准备？", "The first start needs to set up a Python environment: a .venv folder in the program folder, with aiohttp and Pillow downloaded into it (requires internet access, about a minute).\n\nSet it up now?"],
-  "setup_failed": ["运行环境准备失败。\n\n{0}", "Preparing the environment failed.\n\n{0}"],
-  "detail_not_found": ["未找到该文件。", "not found"],
+  "setup_failed": ["运行环境准备失败。\n\n{0}", "The environment could not be set up.\n\n{0}"],
+  "detail_not_found": ["未找到该文件。", "File not found."],
   "detail_venv_exit": ["创建 .venv 失败（python -m venv 的退出代码为 {0}）。", "python -m venv: exit code {0}"],
   "detail_pip_exit": ["安装 aiohttp 与 Pillow 失败（pip install 的退出代码为 {0}）。", "pip install: exit code {0}"],
-  "detail_no_python": ["本机未安装 Python 3.10 或更高版本。", "no Python 3.10 or newer is installed"],
+  "detail_no_python": ["本机未安装 Python 3.10 或更高版本。", "Python 3.10 or later is not installed."],
   "stopped": ["Model Depot 已关闭。", "Model Depot has been stopped."],
   "not_running": ["Model Depot 未在运行。", "Model Depot is not running."]
 }

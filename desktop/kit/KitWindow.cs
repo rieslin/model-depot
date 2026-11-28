@@ -27,6 +27,7 @@ namespace AppBase.Kit
         readonly bool offscreen, pageFrame, resizable;
         Size minimum;       // the least window size, in pixels (WM_GETMINMAXINFO)
         Rectangle? offscreenNormal;     // off screen and maximized: the bounds to restore
+        bool offscreenMinimized;        // off screen and minimized (reported only)
         internal Size LeastSize => minimum;
         readonly Size sizeDip, leastDip;
         readonly List<Uri> origins = new List<Uri>();
@@ -239,12 +240,17 @@ namespace AppBase.Kit
         }
 
         internal void EmitWindowState() =>
-            app.Bridge.Emit("shell.windowChanged", new KitJsonObject { ["maximized"] = Maximized, ["minimized"] = WindowState == FormWindowState.Minimized });
+            app.Bridge.Emit("shell.windowChanged", new KitJsonObject { ["maximized"] = Maximized, ["minimized"] = Minimized });
 
         bool Maximized => offscreen ? offscreenNormal.HasValue : WindowState == FormWindowState.Maximized;
 
+        // Off screen a minimize is only reported: a minimized window without a taskbar button lies on the screen's bottom
+        // edge, and minimizing passes the activation on.
+        bool Minimized => offscreen ? offscreenMinimized : WindowState == FormWindowState.Minimized;
+
         // When Windows does not say which window lost the activation: the first visible window of another program below
-        // this one that is on the screen, which is the one that had it.
+        // this one that is on the screen, which is the one that had it. Not a window of WebView2's own processes (they
+        // belong to this program), nor a cloaked or empty one.
         IntPtr NextOnScreen()
         {
             var screen = SystemInformation.VirtualScreen;
@@ -253,10 +259,18 @@ namespace AppBase.Kit
             {
                 if (!KitNative.IsWindowVisible(h) || (KitNative.GetWindowLong(h, KitNative.GWL_EXSTYLE) & KitNative.WS_EX_TOOLWINDOW) != 0) continue;
                 KitNative.GetWindowThreadProcessId(h, out var pid);
-                if (pid == self || !KitNative.GetWindowRect(h, out var r)) continue;
+                if (pid == self || !KitNative.GetWindowRect(h, out var r) || r.Right <= r.Left || r.Bottom <= r.Top) continue;
+                if (KitNative.DwmGetWindowAttribute(h, KitNative.DWMWA_CLOAKED, out var cloaked, sizeof(int)) == 0 && cloaked != 0) continue;
+                if (IsBrowserProcess(pid)) continue;
                 if (Rectangle.FromLTRB(r.Left, r.Top, r.Right, r.Bottom).IntersectsWith(screen)) return h;
             }
             return IntPtr.Zero;
+        }
+
+        static bool IsBrowserProcess(uint pid)
+        {
+            try { using (var p = System.Diagnostics.Process.GetProcessById((int)pid)) return string.Equals(p.ProcessName, "msedgewebview2", StringComparison.OrdinalIgnoreCase); }
+            catch (Exception e) when (e is ArgumentException || e is InvalidOperationException) { return false; }
         }
 
         // Off screen no ShowWindow(SW_MAXIMIZE) or SW_RESTORE, which make the window the active one: the window takes the
@@ -264,6 +278,7 @@ namespace AppBase.Kit
         void SetMaximized(bool on)
         {
             if (!offscreen) { WindowState = on ? FormWindowState.Maximized : FormWindowState.Normal; return; }
+            offscreenMinimized = false;
             if (WindowState == FormWindowState.Minimized) KitNative.ShowWindow(Handle, KitNative.SW_SHOWNOACTIVATE);
             if (on != offscreenNormal.HasValue)
             {
@@ -365,13 +380,48 @@ namespace AppBase.Kit
             return false;
         }
 
+        // Off screen a download goes to the data folder, without the browser's download box (it comes onto the screen and
+        // takes the foreground) and without anything written to the user's own Downloads folder.
+        // Each download its own name in that folder: the browser makes names unique against the user's Downloads, not here.
+        void OnOffscreenDownload(object sender, CoreWebView2DownloadStartingEventArgs e)
+        {
+            var folder = Path.Combine(app.DataDir, KitData.OffscreenDownloadsFolder);
+            Directory.CreateDirectory(folder);
+            var name = Path.GetFileName(e.ResultFilePath);
+            var stem = Path.GetFileNameWithoutExtension(name);
+            var extension = Path.GetExtension(name);
+            var target = Path.Combine(folder, name);
+            for (int n = 1; File.Exists(target) || offscreenDownloads.Contains(target); n++)
+                target = Path.Combine(folder, stem + " (" + n.ToString(CultureInfo.InvariantCulture) + ")" + extension);
+            offscreenDownloads.Add(target);
+            e.ResultFilePath = target;
+            e.Handled = true;
+            app.Log.Write("download (off screen): " + target);
+        }
+
+        readonly HashSet<string> offscreenDownloads = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        // Off screen the browser asks nobody (its question would come onto the screen): several downloads from one page
+        // are allowed, any other permission (camera, notifications and the like) is refused.
+        void OnOffscreenPermission(object sender, CoreWebView2PermissionRequestedEventArgs e)
+        {
+            e.State = e.PermissionKind == CoreWebView2PermissionKind.MultipleAutomaticDownloads ? CoreWebView2PermissionState.Allow : CoreWebView2PermissionState.Deny;
+            app.Log.Write("permission (off screen): " + e.PermissionKind + " " + e.State);
+        }
+
         internal bool WindowAction(string action)
         {
             switch (action)
             {
-                case "minimize": WindowState = FormWindowState.Minimized; break;
+                case "minimize":
+                    if (!offscreen) WindowState = FormWindowState.Minimized;
+                    else if (!offscreenMinimized) { offscreenMinimized = true; EmitWindowState(); }
+                    break;
                 case "maximize": if (MaximizeBox) SetMaximized(true); break;
-                case "restore": SetMaximized(false); break;
+                case "restore":
+                    if (offscreen && offscreenMinimized) { offscreenMinimized = false; EmitWindowState(); }
+                    else SetMaximized(false);
+                    break;
                 case "toggleMaximize":
                     if (Maximized) SetMaximized(false);
                     else if (MaximizeBox) SetMaximized(true);
@@ -537,6 +587,13 @@ namespace AppBase.Kit
             core.ContentLoading += (o, a) => app.Bridge.PageLoading();
             core.NavigationCompleted += OnNavigationCompleted;
             core.WebMessageReceived += OnMessage;
+            if (offscreen)
+            {
+                core.DownloadStarting += OnOffscreenDownload;
+                // should the browser's download box open all the same, it closes at once
+                core.IsDefaultDownloadDialogOpenChanged += (o, a) => { if (core.IsDefaultDownloadDialogOpen) core.CloseDefaultDownloadDialog(); };
+                core.PermissionRequested += OnOffscreenPermission;
+            }
             if (c.Bool("shell.window.title_from_document"))
                 core.DocumentTitleChanged += (o, a) => { if (!string.IsNullOrEmpty(core.DocumentTitle)) Text = core.DocumentTitle; };
             core.SetVirtualHostNameToFolderMapping(c.Str("shell.page.host"), Path.Combine(app.Root, c.Str("shell.page.dir")), CoreWebView2HostResourceAccessKind.Deny);

@@ -5,6 +5,11 @@ part into a 7-Zip archive, and put the setup beside them.
     python installer\\build.py --only llm       stage one part again (app, python, llm, workflows, setup)
     python installer\\build.py --package        package what is staged, without staging
     --settings <file>                          another build.local.json (the default is the one beside this script)
+    --no-text-check                            package without the interface text check (copies of the repository
+                                               that tests build from)
+
+Packaging starts with the interface text check (product-text-check, the project's .claude/product-text.json): text
+changed since its last check stops the build; a check that cannot run on this computer is mentioned and passed.
 
 The paths of this computer (the portable ComfyUI the workflows are taken from, llama.cpp, the embeddable Python,
 7-Zip, the C# compiler, where to stage and where to put the result) are read from installer\\build.local.json, which is
@@ -520,13 +525,33 @@ def package(s):
     write_update(s, setup_dir, setup_exe, parts)
 
 
+def text_check():
+    """The interface text check, before anything is staged or packed: exit code 3 (text changed since its last check)
+    stops the build with the check's words; a check that cannot run here (2, or no node or script) is mentioned."""
+    script = os.path.join(os.path.expanduser("~"), ".claude", "skills", "product-text-check", "scripts", "text-check.mjs")
+    node = shutil.which("node")
+    if not node or not os.path.isfile(script):
+        say("text check: not on this computer, skipped")
+        return
+    result = subprocess.run([node, script, "status", "--project", REPO], capture_output=True, text=True, encoding="utf-8")
+    if result.returncode == 3:
+        sys.exit("the interface text has changed since its last check (run product-text-check):\n" + result.stdout + result.stderr)
+    if result.returncode != 0:
+        say("text check: did not run (exit %d): %s" % (result.returncode, " ".join((result.stdout + result.stderr).strip().splitlines()[-1:])))
+        return
+    say("text check: passed")
+
+
 def main():
     parser = argparse.ArgumentParser(description="Build the Model Depot installer")
     parser.add_argument("--only", choices=PARTS, action="append", help="stage only this part (repeatable)")
     parser.add_argument("--package", action="store_true", help="package what is staged, without staging")
     parser.add_argument("--settings", help="another build.local.json")
+    parser.add_argument("--no-text-check", action="store_true", help="skip the interface text check (test builds)")
     args = parser.parse_args()
     s = load_settings(os.path.abspath(args.settings) if args.settings else None)
+    if (args.package or not args.only) and not args.no_text_check:
+        text_check()
     if not args.package:
         for part in args.only or PARTS:
             globals()["stage_" + part](s)

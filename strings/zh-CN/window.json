@@ -1,6 +1,6 @@
 {
   "app.name": "Model Depot",
-  "kit.webview_missing": "本机缺少 Microsoft Edge WebView2 运行库，或该运行库未能启动。",
+  "kit.webview_missing": "本机缺少 Microsoft Edge WebView2 运行时，或该运行时未能启动。",
   "kit.close_confirm": "退出 Model Depot？\n\n后台程序将一并停止。",
   "kit.guard_stopped": "Model Depot 多次意外退出，已不再自动重新打开。",
   "error.internal": "发生内部错误。",

@@ -35,7 +35,7 @@ namespace AppBase.Kit
         [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr hwnd);
         [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint processId);
         [DllImport("user32.dll")] public static extern int GetWindowLong(IntPtr hwnd, int index);
-        public const int SW_SHOWNOACTIVATE = 4, GWL_EXSTYLE = -20, WS_EX_TOOLWINDOW = 0x80;
+        public const int SW_SHOWNOACTIVATE = 4, GWL_EXSTYLE = -20, WS_EX_TOOLWINDOW = 0x80, DWMWA_CLOAKED = 14;
         public const uint GW_HWNDNEXT = 2;
         [DllImport("user32.dll")] public static extern IntPtr GetThreadDpiAwarenessContext();
         [DllImport("user32.dll")] public static extern bool AreDpiAwarenessContextsEqual(IntPtr a, IntPtr b);

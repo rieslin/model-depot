@@ -48,8 +48,8 @@ export function joinList(items, long) {
   return items.join(t(long ? 'list.sep_long' : 'list.sep'));
 }
 
-// "a、b 与 c", "a, b and c".
+// "a 与 b", "a and b"; "a、b 与 c", "a, b, and c" (the comma before the last of three or more, in English).
 export function andList(items) {
   if (items.length < 2) return items.join('');
-  return items.slice(0, -1).join(t('list.sep')) + t('list.and') + items[items.length - 1];
+  return items.slice(0, -1).join(t('list.sep')) + t(items.length > 2 ? 'list.and_last' : 'list.and') + items[items.length - 1];
 }

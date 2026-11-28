@@ -5,7 +5,8 @@ in place and the inbox folders set. Nothing is saved here; the wizard saves when
 install.json, written by the setup:
     {"version", "install_dir", "data_dir", "python", "comfyui_dir", "comfyui_own", "models_dir", "llm_dir",
      "inbox": [folder, ...], "inbox_once": [folder, ...], "language": "zh" | "en"}
-comfyui_own is false when the setup used a portable ComfyUI already on the computer instead of the bundled one.
+comfyui_dir is the ComfyUI the installation works with, in any of its forms (portable, Comfy Desktop, a manual install);
+comfyui_own is true only for the ComfyUI a package before 0.6.9 installed in the installation's own folder.
 """
 import logging
 import os

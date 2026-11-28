@@ -530,7 +530,7 @@ export class IntakeDrawer {
       const on = rec.folder && rec.folder.path === f.path;
       return h('button', { class: 'pick-row' + (depth ? '' : ' root'), type: 'button', 'aria-current': on ? 'true' : null,
         title: t('dl.pick_choose') + ' · ' + f.path, style: '--depth:' + depth, onclick: () => pick(f) },
-      h('span', { class: 'name' }, name), f.files ? h('span', { class: 'n' }, t('dl.pick_n', { n: f.files })) : null,
+      h('span', { class: 'name' }, name), f.files ? h('span', { class: 'n' }, f.files === 1 ? t('dl.pick_n_one') : t('dl.pick_n', { n: f.files })) : null,
       on ? icon('i-check') : null);
     };
     const own = all.filter((f) => f.group === 'type');

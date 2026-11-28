@@ -10,11 +10,11 @@
     "launchers": ["run_nvidia_gpu.bat", "run_nvidia_gpu_fast_fp16_accumulation.bat", "run_cpu.bat"],
     "custom_nodes": {
       "ComfyUI-GGUF": {
-        "about": ["GGUF 格式模型的加载", "Loading GGUF models"],
+        "about": ["GGUF 模型加载", "Loading GGUF models"],
         "why": "GGUF model files (diffusion models, text encoders): ComfyUI's own loaders cannot read them"
       },
       "ComfyUI-PixAI-Tagger": {
-        "about": ["图片标签读取（PixAI）", "Image tags (PixAI)"],
+        "about": ["图片打标（PixAI）", "Image tagging (PixAI)"],
         "why": "the optional \"anime to real\" workflow, and tagging images"
       },
       "ComfyUI-Impact-Pack": {
@@ -26,7 +26,7 @@
         "why": "the detectors those passes use (UltralyticsDetectorProvider)"
       },
       "comfyui_controlnet_aux": {
-        "about": ["ControlNet 预处理（姿势、深度、线稿）", "ControlNet preprocessors (pose, depth, lines)"],
+        "about": ["ControlNet 预处理（姿势、深度、线稿）", "ControlNet preprocessors (pose, depth, lineart)"],
         "why": "pose, depth and line preprocessing for ControlNet"
       }
     },

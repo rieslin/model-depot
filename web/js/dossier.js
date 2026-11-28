@@ -1133,7 +1133,7 @@ export class Dossier {
           e.also.length ? t('dos.entry_also', { list: e.also.join(' & ') }) : null].filter(Boolean).join(' · '))),
         h('button', { class: 'link-btn', type: 'button', onclick: () => this.ctx.openLink && this.ctx.openLink(e.url) }, t('dos.entry_download'))));
       if (u.entries_total > u.entries.length) rows.push(h('p', { class: 'ent-more' }, t('dos.entries_more', { n: u.entries_total - u.entries.length })));
-      parts.push(this.fold(t('dos.entries', { n: u.entries_total }), [h('p', { class: 'ent-note' }, t('dos.entries_note')), ...rows]));
+      parts.push(this.fold(t('dos.entries', { n: u.entries_total }), rows));
     }
     parts.push(h('p', { class: 'upd-mute' }, h('label', { class: 'opt-check' },
       h('input', { type: 'checkbox', checked: Boolean(u.muted), onchange: (e) => this.setUpdates({ muted: e.target.checked }) }),

@@ -13,6 +13,8 @@ const STATUS_CLASS = { civitai: 'good', local: 'good', no_check: 'dim', unidenti
 // civitai's trouble in words, not codes
 const WHY = { network: 'inv.why_network', rate_limited: 'inv.why_rate_limited', server: 'inv.why_server', auth: 'inv.why_auth' };
 const why = (code) => t(WHY[code] || 'inv.why_other');
+// between a line's counts and the state that follows them (running, the last failure, the next try)
+const SEP = ' · ';
 // The kinds left out are the page's setting (advanced.json "page" inventory_hidden_kinds); the rest in the server's order.
 const hiddenKinds = () => pageSetting('inventory_hidden_kinds');
 const kindOrder = () => serverState().kinds.filter((k) => !hiddenKinds().includes(k));
@@ -141,12 +143,12 @@ export function renderInventory(root) {
     const civ = p.civitai;
     lines.push(h('p', null, h('b', null, t('inv.civitai') + ' '),
       t('inv.civitai_counts', { found: civ.found, not_found: civ.not_found, bundled: civ.bundled, pending: civ.pending }),
-      civ.running ? ' ' + t('inv.civitai_running') : '',
-      civ.last_error ? h('span', { class: 'bad' }, ' ' + t('inv.civitai_error', { code: why(civ.last_error) })) : null,
-      civ.waiting_until ? h('span', { class: 'dim' }, ' ' + t('inv.civitai_retry', { time: time(civ.waiting_until) })) : null));
+      civ.running ? SEP + t('inv.civitai_running') : '',
+      civ.last_error ? h('span', { class: 'bad' }, SEP + t('inv.civitai_error', { code: why(civ.last_error) })) : null,
+      civ.waiting_until ? h('span', { class: 'dim' }, SEP + t('inv.civitai_retry', { time: time(civ.waiting_until) })) : null));
     // covers
     lines.push(h('p', null, h('b', null, t('inv.covers') + ' '), t('inv.covers_counts', { ready: p.covers.ready, failed: p.covers.failed }),
-      p.covers.running ? ' ' + t('inv.covers_running') : ''));
+      p.covers.running ? SEP + t('inv.covers_running') : ''));
     // filling in every model's page, example images and notes at once
     const fl = p.fill;
     const needs = view.fillNeeds;

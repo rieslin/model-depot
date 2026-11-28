@@ -141,8 +141,8 @@
    "sha256": "9182abae56fe05459840a86d22abd21f972061c92fce032630af680c8c5178d3",
    "bytes": 9471072252,
    "use": {
-    "zh": "Qwen-Image 2.1 文生图的提示词扩写模型（PE），出图前改写提示词",
-    "en": "Prompt enhancer for Qwen-Image 2.1 text to image: rewrites the prompt before generating"
+    "zh": "Qwen-Image 2.1 文生图的提示词扩写模型（PE）",
+    "en": "Prompt enhancer for Qwen-Image 2.1 text to image"
    }
   },
   {
@@ -155,8 +155,8 @@
    "sha256": "32707d01b427e488af252b95c551989aad59f9fec611a694f5db6bde7f0f1f6c",
    "bytes": 9471072252,
    "use": {
-    "zh": "Qwen-Image 2.1 改图的提示词扩写模型（PE），改图前改写编辑指令",
-    "en": "Prompt enhancer for Qwen-Image 2.1 image editing: rewrites the edit instruction before editing"
+    "zh": "Qwen-Image 2.1 图像编辑的提示词扩写模型（PE），改写编辑指令",
+    "en": "Prompt enhancer for Qwen-Image 2.1 image editing: rewrites the edit instruction"
    }
   },
   {
@@ -221,7 +221,7 @@
    "sha256": "5aa0d25fc9d35e449b659d0c9a5dcb22e2a4fa04032101b95a39da42b32c1be6",
    "bytes": 8334897976,
    "use": {
-    "zh": "SeedVR2 放大模型（7B，INT8），用于图片与视频放大",
+    "zh": "SeedVR2 图片与视频放大模型（7B，INT8）",
     "en": "SeedVR2 upscaling model (7B, INT8) for images and video"
    }
   },
