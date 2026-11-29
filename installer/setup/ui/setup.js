@@ -104,6 +104,7 @@ const WORDS = {
     bad_path: ['路径无效。', 'This path is not valid.'],
     protected: ['不能安装到 Windows 或 Program Files 文件夹。', 'The Windows and Program Files folders cannot be used.'],
     not_writable: ['该位置无法写入。', 'This location cannot be written to.'],
+    folder_taken: ['该文件夹中已有其他程序的文件，不能安装到此处。请选择其他位置。', 'This folder already holds another program\'s files and cannot be used. Choose another location.'],
     no_room: ['磁盘空间不足：需要 {need}，可用 {free}。', 'Not enough disk space: {need} needed, {free} free.'],
     non_ascii: ['路径包含中文或其他非英文字符，部分程序可能无法正常工作。', 'The path has non-English characters; some programs may not work with it.'],
     comfyui_running: ['ComfyUI 正在运行（可能由其他程序在后台启动）。请先关闭它，再继续。', 'ComfyUI is running (perhaps started in the background by another program). Close it, then continue.'],
@@ -281,9 +282,21 @@ function ownFolder(path) {
 // A place of the installation's layout (the window's info.layout) under the folder chosen.
 function under(install, rel) { return install.replace(/[\\/]+$/, '') + '\\' + rel; }
 
+// A place typed for the installation is treated as one picked: when the field is left, and before the next step.
+// The installation the setup found stays where it is, whatever its folder is called.
+function settleInstall(input) {
+  const typed = form.install.trim();
+  const found = info.upgrade ? info.defaults.install.replace(/[\\/]+$/, '').toLowerCase() : null;
+  if (!typed || ownFolder(typed) === form.install || typed.replace(/[\\/]+$/, '').toLowerCase() === found) return false;
+  form.install = ownFolder(typed);
+  if (input) input.value = form.install;
+  return true;
+}
+
 function field(label, key, help, onPick) {
   const input = h('input', { type: 'text', value: form[key], spellcheck: 'false' });
   input.addEventListener('input', () => { form[key] = input.value; if (onPick) onPick(); recheck(); });
+  if (key === 'install') input.addEventListener('change', () => { if (settleInstall(input)) { if (onPick) onPick(); recheck(); } });
   const pick = btn(t('browse'), 'line', async () => {
     let chosen = await pickFolder(form[key]);
     if (chosen && key === 'install') chosen = ownFolder(chosen);
@@ -429,7 +442,10 @@ function stepWhere() {
       h('li', null, h('span', null, t('part_app', { v: info.version }), h('small', null, t('part_app_note'))), h('span', { class: 'size' }, gb(partBytes('app', 'python')))),
       h('li', null, h('span', null, 'ComfyUI', h('small', null, t(own ? 'part_comfy_own' : 'part_comfy_existing', { p: form.comfy }))), h('span', { class: 'size' }, gb(partBytes('workflows')))),
       h('li', null, h('span', null, t('part_llm'), h('small', null, t('part_llm_note'))), h('span', { class: 'size' }, gb(partBytes('llm'))))));
-  actions(btn(t('back'), 'line', () => stepComfy()), grow(), btn(t('cancel'), 'line', closeWindow), btn(t('next'), 'solid', () => stepData(), { id: 'btn-next', disabled: true }));
+  actions(btn(t('back'), 'line', () => stepComfy()), grow(), btn(t('cancel'), 'line', closeWindow), btn(t('next'), 'solid', () => {
+    if (settleInstall() && !form.dataEdited) form.data = under(form.install, info.layout.data);
+    stepData();
+  }, { id: 'btn-next', disabled: true }));
   recheck();
 }
 

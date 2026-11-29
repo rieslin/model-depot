@@ -765,7 +765,7 @@ export class Library {
     const list = plans.map((p) => h('li', null, h('div', { class: 'confirm-file' }, h('span', { class: 'what' },
       h('span', { class: 'model' }, nameOf(p.sha)),
       p.files.map((f) => {
-        const blocked = !f.inside ? t('dos.trash_outside') : !f.recycle_bin ? t('dos.trash_no_bin') : null;
+        const blocked = !f.inside ? t('dos.trash_outside') : !f.recycle_bin ? t(f.bin_problem === 'too_large' ? 'dos.trash_too_large' : 'dos.trash_no_bin') : null;
         return [h('span', { class: 'path' + (blocked ? ' off' : '') }, f.path, ' ', h('small', { class: 'size' }, formatBytes(f.bytes))),
           blocked ? h('small', { class: 'bad' }, blocked) : null];
       })))));

@@ -594,6 +594,8 @@ namespace ModelDepotSetup
                     problems.Add(new Dictionary<string, object> { { "field", kv.Key }, { "code", "not_writable" } });
                 if (p.Any(ch => ch > 127))
                     warnings.Add(new Dictionary<string, object> { { "field", kv.Key }, { "code", "non_ascii" } });
+                if (kv.Key == "install" && Taken(p))
+                    problems.Add(new Dictionary<string, object> { { "field", kv.Key }, { "code", "folder_taken" } });
             }
             var installed = ReadInfo(places["install"] ?? "");
             if (installed.TryGetValue("version", out var have) && have is string haveText && Older((string)Manifest["version"], haveText))
@@ -726,6 +728,7 @@ namespace ModelDepotSetup
             try
             {
                 Directory.CreateDirectory(install);
+                Mark(install);
                 foreach (var part in parts)
                 {
                     token.ThrowIfCancellationRequested();
@@ -754,7 +757,7 @@ namespace ModelDepotSetup
             catch (Exception)
             {
                 foreach (var dir in made.AsEnumerable().Reverse()) TryDelete(dir);
-                if (installMade && Directory.Exists(install) && !Directory.EnumerateFileSystemEntries(install).Any()) TryDelete(install);
+                if (installMade && OnlyMark(install)) TryDelete(install);
                 throw;
             }
         }
@@ -849,6 +852,7 @@ namespace ModelDepotSetup
 
             Stage("stop");
             StopRunning(install, false, todo.Any(p => (string)p["target"] == "llm"), true);
+            Mark(install);
             workflowRecord = null;
             try
             {
@@ -909,6 +913,37 @@ namespace ModelDepotSetup
         }
 
         static string InfoPath(string install) => Path.Combine(install, "app", "install.json");
+
+        // A folder the setup installs into carries this file from the first moment on. With it, or with install.json,
+        // the program folders in it are the setup's own to replace and to remove: also after an install that stopped
+        // halfway, and after a removal that left files behind. Every later setup looks for this name.
+        const string MarkName = "model-depot.mark";
+
+        static string MarkPath(string install) => Path.Combine(install, MarkName);
+
+        public static bool Ours(string install) => Installed(install) || (!string.IsNullOrEmpty(install) && File.Exists(MarkPath(install)));
+
+        static void Mark(string install)
+        {
+            var path = MarkPath(install);
+            if (File.Exists(path)) return;
+            File.WriteAllText(path, "Model Depot\r\n", Encoding.ASCII);
+            File.SetAttributes(path, FileAttributes.Hidden);
+        }
+
+        static bool OnlyMark(string install) =>
+            Directory.Exists(install) && Directory.EnumerateFileSystemEntries(install).All(e => string.Equals(Path.GetFileName(e), MarkName, StringComparison.OrdinalIgnoreCase));
+
+        // Where the program files go: replaced by an install, removed with the program.
+        static string[] ProgramFolders(string install) => new[]
+        {
+            Path.Combine(install, "app"), Path.Combine(install, "python"), Path.Combine(install, "llm", "llama.cpp"), Path.Combine(install, "uninstall"),
+        };
+
+        // Something that is not the setup's lies where the program files go: installing would replace it, and removing
+        // the program later would delete it.
+        static bool Taken(string install) =>
+            Directory.Exists(install) && !Ours(install) && ProgramFolders(install).Any(p => Directory.Exists(p) || File.Exists(p));
 
         // install.json, whole or not at all: written beside, then put in its place.
         void WriteInfo(string install, Dictionary<string, object> info)
@@ -1349,16 +1384,17 @@ namespace ModelDepotSetup
 
         public void Uninstall(string install, Action<Dictionary<string, object>> report, CancellationToken token)
         {
-            if (string.IsNullOrEmpty(install) || !Directory.Exists(install)) throw new SetupProblem("not_installed", install);
-            // only <install>\ComfyUI is ever removed below: an existing ComfyUI the installation used stays as it is
+            if (string.IsNullOrEmpty(install) || !Directory.Exists(install) || !Ours(install)) throw new SetupProblem("not_installed", install);
+            // only <install>\ComfyUI is ever removed below, and only where the record says an earlier package put it
+            // there: an existing ComfyUI the installation used stays as it is, and so does one in a folder without record
             var info = ReadInfo(install);
-            bool ownComfy = OwnComfyInfo(info);
+            bool ownComfy = info.Count > 0 && OwnComfyInfo(info);
             StopRunning(install, true, true, false);
             var comfy = Path.Combine(install, "ComfyUI");
             var app = Path.Combine(comfy, "ComfyUI");
-            var doomed = new List<string> { Path.Combine(install, "app"), Path.Combine(install, "python"), Path.Combine(install, "llm", "llama.cpp"),
-                                            Path.Combine(comfy, "python_embeded"), Path.Combine(comfy, "update"), Path.Combine(comfy, "advanced") };
-            if (Directory.Exists(app))
+            var doomed = ProgramFolders(install).Where(p => !p.EndsWith("uninstall", StringComparison.OrdinalIgnoreCase)).ToList();
+            if (ownComfy) doomed.AddRange(new[] { Path.Combine(comfy, "python_embeded"), Path.Combine(comfy, "update"), Path.Combine(comfy, "advanced") });
+            if (ownComfy && Directory.Exists(app))
             {
                 doomed.AddRange(Directory.GetDirectories(app).Where(d => !ComfyKept.Contains(Path.GetFileName(d), StringComparer.OrdinalIgnoreCase)));
                 doomed.AddRange(Directory.GetFiles(app));
@@ -1372,7 +1408,7 @@ namespace ModelDepotSetup
                     doomed.AddRange(Directory.GetFiles(nodes));
                 }
             }
-            if (Directory.Exists(comfy)) doomed.AddRange(Directory.GetFiles(comfy));
+            if (ownComfy && Directory.Exists(comfy)) doomed.AddRange(Directory.GetFiles(comfy));
             int done = 0;
             foreach (var path in doomed)
             {
@@ -1389,6 +1425,8 @@ namespace ModelDepotSetup
             TryDelete(Path.Combine(install, "uninstall"));
             foreach (var empty in new[] { Path.Combine(app, "custom_nodes"), Path.Combine(install, "llm", "models"), Path.Combine(install, "llm") })
                 if (Directory.Exists(empty) && !Directory.EnumerateFileSystemEntries(empty).Any()) TryDelete(empty);
+            // what stays (the data, the models) keeps the mark: a later setup may install here again
+            if (OnlyMark(install)) TryDelete(MarkPath(install));
             report(new Dictionary<string, object> { { "stage", "remove" }, { "done", doomed.Count }, { "total", doomed.Count } });
         }
 

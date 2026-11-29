@@ -32,7 +32,7 @@ from .civitai import CivitaiError
 from .downloads import TRANSIENT_ERRORS, AddError
 from .image_meta import ImageError
 from .netroute import LOOPBACK_NAMES
-from .store import is_sha256
+from .store import StoreBusy, is_sha256
 from .strings import LANGS, STRINGS, t
 from .trash import TrashError
 
@@ -192,6 +192,11 @@ class Server:
                 return web.json_response({"error": t(self.lang(request), "err." + code), "code": code}, status=e.status)
             except asyncio.CancelledError:
                 raise
+            except StoreBusy as e:
+                log.warning("request failed: %s %s: %s", request.method, request.path, e)
+                if not is_api:
+                    raise
+                return web.json_response({"error": t(self.lang(request), "err.store_busy"), "code": "store_busy"}, status=503)
             except Exception:  # noqa: BLE001
                 log.exception("request failed: %s %s", request.method, request.path)
                 if not is_api:
@@ -893,6 +898,7 @@ class Server:
     # ---- moving a model to the recycle bin ------------------------------------------------------------------------
     _TRASH_ERRORS = {"not_this_model": (400, "err.trash_not_this_model"), "outside": (400, "err.trash_outside"),
                      "no_recycle_bin": (409, "err.trash_no_recycle_bin"), "unsupported": (409, "err.trash_unsupported"),
+                     "too_large": (409, "err.trash_too_large"), "not_recycled": (409, "err.trash_not_recycled"),
                      "failed": (500, "err.trash_failed")}
 
     async def ui_trash_plan(self, request):

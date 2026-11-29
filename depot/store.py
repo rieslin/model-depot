@@ -14,34 +14,59 @@ file first and is then renamed (sync tools pick up half-written files otherwise,
     names/<model id>.json   the name a civitai model goes by here, settled once (names.py)
 """
 import json
+import logging
 import os
 import re
+import time
 import uuid
+
+from . import advanced
+
+log = logging.getLogger("depot.store")
 
 _SHA_RE = re.compile(r"^[0-9a-f]{64}$")
 RECORD_SCHEMA = 1
+_ASIDE_SUFFIX = ".unreadable"
+
+
+class StoreBusy(OSError):
+    """A file of the records that another program holds open could not be read or replaced, after a short while of
+    trying. Nothing was written."""
 
 
 def is_sha256(text):
     return isinstance(text, str) and bool(_SHA_RE.match(text))
 
 
-def write_atomic(path, data):
-    """Write bytes to `path` through a uniquely named .tmp file. If another writer put the same file in place
-    first (two requests producing the same thumbnail), theirs is kept."""
+def patiently(action, path, waits=None):
+    """Do something to a file that another program's open handle may refuse for a moment (Windows: a sync tool, an
+    indexer, a request reading it): again after each wait (store.busy_waits unless given), then StoreBusy."""
+    waits = list(advanced.get("store.busy_waits") if waits is None else waits)
+    while True:
+        try:
+            return action()
+        except PermissionError as e:
+            if not waits:
+                raise StoreBusy(e.errno, "in use by another program", path) from e
+            time.sleep(waits.pop(0))
+
+
+def write_atomic(path, data, same_from_any_writer=False):
+    """Write bytes to `path` through a uniquely named .tmp file: the file is the new one whole, or stays as it was and
+    StoreBusy is raised. same_from_any_writer: the content does not depend on who writes it (the small copy of a
+    picture, which two requests may make at once); if the file cannot be replaced and is there, theirs is kept."""
     os.makedirs(os.path.dirname(path), exist_ok=True)
     tmp = "%s.%s.tmp" % (path, uuid.uuid4().hex[:8])
     with open(tmp, "wb") as f:
         f.write(data)
     try:
-        os.replace(tmp, path)
+        patiently(lambda: os.replace(tmp, path), path)
     except OSError:
-        # Windows refuses to replace a file that is being read. If the target is there, someone else made it.
         try:
             os.remove(tmp)
         except OSError:
             pass
-        if not os.path.exists(path):
+        if not (same_from_any_writer and os.path.exists(path)):
             raise
 
 
@@ -65,16 +90,32 @@ class Store:
         return os.path.join(self.covers_dir, sha256 + ".jpg")
 
     def load(self, sha256):
-        """The record, or a fresh empty one."""
+        """The record, or a fresh empty one where there is none yet. A file that cannot be read raises (StoreBusy when
+        another program holds it): a fresh record in its place would be saved over what the file holds. A file that
+        holds no record (cut short, not JSON) is set aside under another name, and a fresh record begins."""
+        path = self.record_path(sha256)
+
+        def read():
+            with open(path, "rb") as f:
+                return f.read()
+
         try:
-            with open(self.record_path(sha256), encoding="utf-8") as f:
-                data = json.load(f)
-            if isinstance(data, dict):
-                data.setdefault("sha256", sha256)
-                return data
-        except (OSError, ValueError):
-            pass
-        return {"schema": RECORD_SCHEMA, "sha256": sha256}
+            raw = patiently(read, path)
+        except FileNotFoundError:
+            return {"schema": RECORD_SCHEMA, "sha256": sha256}
+        try:
+            data = json.loads(raw.decode("utf-8"))
+            if not isinstance(data, dict):
+                raise ValueError("not an object")
+        except ValueError as e:
+            aside = path + _ASIDE_SUFFIX
+            if os.path.exists(aside):
+                aside = "%s.%d%s" % (path, time.time(), _ASIDE_SUFFIX)
+            patiently(lambda: os.replace(path, aside), path)
+            log.warning("the record %s holds no record (%s); it was set aside as %s", path, e, aside)
+            return {"schema": RECORD_SCHEMA, "sha256": sha256}
+        data.setdefault("sha256", sha256)
+        return data
 
     def exists(self, sha256):
         return os.path.isfile(self.record_path(sha256))

@@ -788,7 +788,7 @@ class Library:
                     data = await self._get_client().fetch_example_picture(images[index], thumbs.SAMPLE_WIDTH,
                                                                           interactive=interactive, force=force)
                     jpeg, _size = await asyncio.get_running_loop().run_in_executor(None, thumbs.make_sample, data)
-                    write_atomic(path, jpeg)
+                    write_atomic(path, jpeg, same_from_any_writer=True)
         finally:
             if not lock.locked():
                 self._sample_locks.pop(path, None)
@@ -1713,14 +1713,18 @@ class Library:
     # ---- moving a model to the recycle bin -------------------------------------------------------------------------
     def trash_plan(self, sha):
         """What moving a model to the recycle bin takes: each copy of it, with the old WebUI's files named after it,
-        and whether that copy can go (inside a model folder of the settings, on a drive with a recycle bin). None
-        when no file has this fingerprint."""
+        and whether that copy can go (inside a model folder of the settings, to a recycle bin that takes it:
+        "bin_problem" is the TrashError code when not). None when no file has this fingerprint."""
         rows = self.db.joined_by_sha(sha) if is_sha256(sha) else []
         if not rows:
             return None
-        return [{"path": r["path"], "comfy_name": r["rel"], "bytes": r["bytes"], "sidecars": self._sidecars_of(r["path"]),
-                 "inside": folders.owning_root(self.cfg, r["path"]) is not None,
-                 "recycle_bin": trash.has_recycle_bin(r["path"])} for r in rows]
+        plan = []
+        for r in rows:
+            problem = trash.bin_problem(r["path"])
+            plan.append({"path": r["path"], "comfy_name": r["rel"], "bytes": r["bytes"], "sidecars": self._sidecars_of(r["path"]),
+                         "inside": folders.owning_root(self.cfg, r["path"]) is not None,
+                         "recycle_bin": problem is None, "bin_problem": problem})
+        return plan
 
     @staticmethod
     def _sidecars_of(model_path):
@@ -1755,8 +1759,9 @@ class Library:
         chosen = [plan[k] for k in sorted(wanted)]
         if not all(item["inside"] for item in chosen):
             raise ValueError("outside")
-        if not all(item["recycle_bin"] for item in chosen):
-            raise trash.TrashError("no_recycle_bin", "; ".join(i["path"] for i in chosen if not i["recycle_bin"]))
+        refused = [item for item in chosen if not item["recycle_bin"]]
+        if refused:
+            raise trash.TrashError(refused[0]["bin_problem"], "; ".join(i["path"] for i in refused))
         moving = [path for item in chosen for path in [item["path"]] + item["sidecars"]]
         try:
             await asyncio.get_running_loop().run_in_executor(None, self.move_to_trash, moving)

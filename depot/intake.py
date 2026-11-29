@@ -237,7 +237,7 @@ class Intake:
                 if not os.path.isfile(path):
                     data = await self.library.client().fetch_example_picture(images[index], thumbs.MAX_WIDTH, interactive=True)
                     jpeg, _size = await asyncio.get_running_loop().run_in_executor(None, thumbs.make_cover, data)
-                    write_atomic(path, jpeg)
+                    write_atomic(path, jpeg, same_from_any_writer=True)
         finally:
             if not lock.locked():
                 self._image_locks.pop(path, None)

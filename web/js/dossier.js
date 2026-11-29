@@ -310,6 +310,7 @@ export class Dossier {
     this.detail = null;
     this.index = 0;
     this.revealed = new Set();      // examples shown unmasked in this visit: "<sha>/<index>"
+    this.folds = new Map();         // the folding sections of the model shown, as the user left them: key → open
     this.pageReading = null;        // the model whose civitai page is being read
     this.pageError = null;          // {sha, message} of the last reading that failed
     this.editing = null;            // the form's state while the details are being edited
@@ -376,6 +377,7 @@ export class Dossier {
     const token = ++this.token;
     if (!sha) {
       this.detail = null;
+      this.folds.clear();
       this.endEdit();
       fill(this.root, h('div', { class: 'placeholder' }, t('dos.empty')));
       return;
@@ -389,7 +391,10 @@ export class Dossier {
       return;
     }
     if (token !== this.token) return;
-    if (!this.detail || this.detail.sha256 !== sha) this.endEdit();      // another model: an unsaved edit is dropped
+    if (!this.detail || this.detail.sha256 !== sha) {      // another model: an unsaved edit is dropped
+      this.endEdit();
+      this.folds.clear();
+    }
     this.detail = detail;
     this.index = 0;
     this.draw(false);
@@ -494,8 +499,8 @@ export class Dossier {
       sample && sample.params && plain(sample.params.prompt) ? this.drawPrompt(sample.params) : null,
       this.drawFiles(),
       // notes written in both languages show the interface's language; notes in one language show whole
-      d.description ? this.fold(t('dos.about_version'), inLanguage(safeFragment(d.description), currentLang())) : null,
-      d.model_description ? this.fold(t('dos.about_model'), inLanguage(safeFragment(d.model_description), currentLang())) : null);
+      d.description ? this.fold('about-version', t('dos.about_version'), inLanguage(safeFragment(d.description), currentLang())) : null,
+      d.model_description ? this.fold('about-model', t('dos.about_model'), inLanguage(safeFragment(d.model_description), currentLang())) : null);
     // A redraw keeps the pictures already on the page, and a decode under way with them (a picture made anew would load
     // again and blink): the thumbnails strip whichever example is shown, so that it also stays where it was scrolled
     // to (only the mark moves); the hero while it shows the same example, its buttons and count brought up to date.
@@ -900,7 +905,7 @@ export class Dossier {
 
   // "Other settings" stays as the user last left it, open or folded.
   otherParams(others) {
-    const fold = this.fold(t('dos.other_params'), h('dl', { class: 'other-params' },
+    const fold = this.fold(null, t('dos.other_params'), h('dl', { class: 'other-params' },
       others.map(([k, v]) => h('div', null, h('dt', null, k), h('dd', null, String(v))))), recall(KEY_OTHER, '0') === '1');
     fold.addEventListener('toggle', () => remember(KEY_OTHER, fold.open ? '1' : '0'));
     return fold;
@@ -1060,7 +1065,7 @@ export class Dossier {
       used || page ? h('div', { class: 'card-foot' },
         used ? h('span', null, t('dos.card_basis', { used, total: evidence.samples.images })) : null, page) : null,
       this.drawReaderLine(card.reader),
-      excerpt.length ? this.fold(t('dos.card_excerpt'), h('ul', { class: 'excerpt' }, excerpt.map((line) => h('li', null, line)))) : null);
+      excerpt.length ? this.fold('excerpt', t('dos.card_excerpt'), h('ul', { class: 'excerpt' }, excerpt.map((line) => h('li', null, line)))) : null);
   }
 
   // Who read the author's notes behind the card: the local model (named), or the rules, with the reason in small red
@@ -1123,7 +1128,7 @@ export class Dossier {
           h('button', { class: 'btn btn-solid', type: 'button', onclick: () => this.ctx.openLink && this.ctx.openLink(pick.url) },
             icon('i-download'), t('dos.update_download')),
           h('button', { class: 'btn btn-line', type: 'button', onclick: () => this.setUpdates({ ignore: n.ids }) }, t('dos.update_ignore'))),
-        n.description ? this.fold(t('dos.update_about'), inLanguage(safeFragment(n.description), currentLang())) : null);
+        n.description ? this.fold('update-about', t('dos.update_about'), inLanguage(safeFragment(n.description), currentLang())) : null);
     } else if (!u.muted) {
       parts.push(h('p', { class: 'dos-none' }, t('dos.update_none')));
     }
@@ -1133,7 +1138,7 @@ export class Dossier {
           e.also.length ? t('dos.entry_also', { list: e.also.join(' & ') }) : null].filter(Boolean).join(' · '))),
         h('button', { class: 'link-btn', type: 'button', onclick: () => this.ctx.openLink && this.ctx.openLink(e.url) }, t('dos.entry_download'))));
       if (u.entries_total > u.entries.length) rows.push(h('p', { class: 'ent-more' }, t('dos.entries_more', { n: u.entries_total - u.entries.length })));
-      parts.push(this.fold(t('dos.entries', { n: u.entries_total }), rows));
+      parts.push(this.fold('entries', t('dos.entries', { n: u.entries_total }), rows));
     }
     parts.push(h('p', { class: 'upd-mute' }, h('label', { class: 'opt-check' },
       h('input', { type: 'checkbox', checked: Boolean(u.muted), onchange: (e) => this.setUpdates({ muted: e.target.checked }) }),
@@ -1197,7 +1202,7 @@ export class Dossier {
 
   // The prompt and the negative prompt, each with its own copy button.
   drawPrompt(p) {
-    return this.fold(t('dos.prompt'), [this.textBlock('dos.prompt', p.prompt),
+    return this.fold('prompt', t('dos.prompt'), [this.textBlock('dos.prompt', p.prompt),
       plain(p.negativePrompt) ? this.textBlock('dos.negative', p.negativePrompt) : null]);
   }
 
@@ -1626,7 +1631,7 @@ export class Dossier {
     const go = h('button', { class: 'btn btn-solid', type: 'button' }, icon('i-trash'), t('dos.trash_confirm'));
     const sync = () => { go.disabled = !chosen.size; };
     const list = plan.map((f) => {
-      const blocked = !f.inside ? t('dos.trash_outside') : !f.recycle_bin ? t('dos.trash_no_bin') : null;
+      const blocked = !f.inside ? t('dos.trash_outside') : !f.recycle_bin ? t(f.bin_problem === 'too_large' ? 'dos.trash_too_large' : 'dos.trash_no_bin') : null;
       const box = many ? h('input', { type: 'checkbox', checked: chosen.has(f.path), disabled: Boolean(blocked),
         onchange: (e) => { if (e.target.checked) chosen.add(f.path); else chosen.delete(f.path); sync(); } }) : null;
       const beside = joinList(f.sidecars.map(fileName));
@@ -1673,10 +1678,15 @@ export class Dossier {
         h('span', { class: f.check === 'mismatch' ? 'warn' : null }, checks[f.check] || checks.unknown),
         f.shadowed ? h('span', { class: 'warn' }, t('dos.shadowed')) : null)));
     if (!d.identified_by && d.bundled_in && d.bundled_in.count) items.unshift(h('p', { class: 'dos-none', style: 'margin:0 0 8px' }, t('dos.bundled', { n: d.bundled_in.count })));
-    return this.fold(t('dos.files') + ' · ' + (d.files || []).length, items, true);
+    return this.fold('files', t('dos.files') + ' · ' + (d.files || []).length, items, true);
   }
 
-  fold(title, content, open) {
-    return h('details', { class: 'fold', open: Boolean(open) }, h('summary', null, title), h('div', { class: 'body' }, content));
+  // A folding section. One with a key stays as the user left it, open or folded, for as long as the same model is
+  // shown, however often the panel is drawn again.
+  fold(key, title, content, open) {
+    const kept = key && this.folds.has(key) ? this.folds.get(key) : Boolean(open);
+    const el = h('details', { class: 'fold', open: kept }, h('summary', null, title), h('div', { class: 'body' }, content));
+    if (key) el.addEventListener('toggle', () => { if (el.isConnected) this.folds.set(key, el.open); });
+    return el;
   }
 }

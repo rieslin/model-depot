@@ -5,11 +5,16 @@ it in, the remote-access key) never leave through the API: public() strips them.
 """
 import copy
 import json
+import logging
 import os
 import re
+import time
 import uuid
 
 from . import advanced, netroute
+from .store import patiently
+
+log = logging.getLogger("depot.config")
 
 SCHEMA = 2      # 2 (2026-10-23): "system" became the network default; a saved "direct" without a proxy moves to it
 DEFAULT_HOST = "127.0.0.1"
@@ -21,6 +26,10 @@ NETWORK_MODES = ("system", "direct", "proxy")   # system: the proxy Windows is s
 READER_MODES = ("rules", "managed", "endpoint")
 DEFAULT_ENV_VAR = "CIVITAI_TOKEN"     # the variable a .env file is read for, unless the settings name another
 
+# Waits before each new try at reading a settings file another program holds open. In the code because the advanced
+# settings are in that very file.
+_READ_WAITS = (0.1, 0.2, 0.5, 1, 2)
+_ASIDE_SUFFIX = ".unreadable"           # the name a settings file that could not be read is kept under
 MAX_HASH_WORKERS = 8                    # threads; library.py sizes its pool by it
 CONTEXT_RANGE = (2048, 131072)          # tokens accepted for a managed local model's context
 _TYPE_RE = re.compile(r'^[^\\/:*?"<>|\x00-\x1f]{1,64}$')   # a ComfyUI type name, or a folder's own name
@@ -316,10 +325,17 @@ class Config:
 
     @classmethod
     def load(cls, paths):
+        """The settings of the file; the defaults where there is none. A file that is there and cannot be read
+        (held by another program for longer than _READ_WAITS, or not JSON) leaves the defaults and load_problem: the
+        program starts as unconfigured, and the first save keeps that file under another name."""
         self = cls(paths)
+
+        def read():
+            with open(paths.config, "rb") as f:
+                return f.read()
+
         try:
-            with open(paths.config, encoding="utf-8-sig") as f:
-                raw = json.load(f)
+            raw = json.loads(patiently(read, paths.config, _READ_WAITS).decode("utf-8-sig"))
         except FileNotFoundError:
             return self
         except (OSError, ValueError) as e:
@@ -331,13 +347,29 @@ class Config:
         return self
 
     def save(self):
-        """Write the file whole: a temporary file first, then a rename, so a crash never leaves half a file."""
+        """Write the file whole: a temporary file first, then a rename, so a crash never leaves half a file. A file
+        that could not be read when the program started is not written over: it is set aside first, or the save
+        fails."""
         os.makedirs(self.paths.root, exist_ok=True)
         tmp = "%s.%s.tmp" % (self.paths.config, uuid.uuid4().hex[:8])
         with open(tmp, "w", encoding="utf-8") as f:
             json.dump(self.data, f, ensure_ascii=False, indent=2)
             f.write("\n")
-        os.replace(tmp, self.paths.config)
+        try:
+            if self.load_problem and os.path.exists(self.paths.config):
+                aside = self.paths.config + _ASIDE_SUFFIX
+                if os.path.exists(aside):
+                    aside = "%s.%d%s" % (self.paths.config, time.time(), _ASIDE_SUFFIX)
+                patiently(lambda: os.replace(self.paths.config, aside), self.paths.config)
+                log.warning("the settings file that could not be read is kept as %s", aside)
+            self.load_problem = None
+            patiently(lambda: os.replace(tmp, self.paths.config), self.paths.config)
+        except OSError:
+            try:
+                os.remove(tmp)
+            except OSError:
+                pass
+            raise
         self.exists = True
 
     # ---- reading --------------------------------------------------------------------------------------------------

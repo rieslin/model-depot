@@ -146,10 +146,44 @@ def fresh(path):
     os.makedirs(path)
 
 
+# What the build puts into the staging folder: a folder per part and the setup's page, a note beside a part that is
+# packed, and what an earlier package staged there.
+STAGED = ("app", "python", "llm", "workflows", "ui", "comfyui", "library")
+
+
+def fresh_stage(s, name):
+    """A part's folder in the staging folder, emptied. The staging folder must be the build's own first: one that holds
+    anything else (a wrong path in the settings) is left as it is, and the build stops."""
+    stage = s["stage"]
+    if os.path.isdir(stage):
+        foreign = sorted(n for n in os.listdir(stage)
+                         if n.lower() not in STAGED and not (n.lower().endswith(".packed") and n.lower()[:-7] in STAGED))
+        if foreign:
+            sys.exit("%s: stage is %s, which holds what the build did not put there (%s). Nothing was deleted; name the "
+                     "build's own staging folder, or an empty one." % (s.get("settings_file", "the settings"), stage, ", ".join(foreign[:8])))
+    dst = os.path.join(stage, name)
+    fresh(dst)
+    return dst
+
+
+def fresh_update(s):
+    """The update folder of the output folder, emptied: only when all it holds are the files write_update puts there."""
+    folder = os.path.join(s["output"], UPDATE_FOLDER)
+    if os.path.isdir(folder):
+        prefix = (product_info()["name"].replace(" ", "-") + "-").lower()
+        foreign = sorted(n for n in os.listdir(folder)
+                         if not (os.path.isfile(os.path.join(folder, n))
+                                 and (n.lower() == "latest.json" or (n.lower().startswith(prefix) and n.lower().endswith((".7z", ".exe"))))))
+        if foreign:
+            sys.exit("%s: output is %s, whose %s folder holds what the build did not put there (%s). Nothing was deleted; "
+                     "name the build's own output folder." % (s.get("settings_file", "the settings"), s["output"], UPDATE_FOLDER, ", ".join(foreign[:8])))
+    fresh(folder)
+    return folder
+
+
 # ---- the parts ---------------------------------------------------------------------------------------------------
 def stage_app(s):
-    dst = os.path.join(s["stage"], "app")
-    fresh(dst)
+    dst = fresh_stage(s, "app")
     listed = subprocess.run(["git", "-C", REPO, "ls-files", "-z"], capture_output=True, check=True).stdout
     names = [n.decode("utf-8") for n in listed.split(b"\0") if n]
     app = build_config()["app"]
@@ -166,8 +200,7 @@ def stage_app(s):
 
 
 def stage_python(s):
-    dst = os.path.join(s["stage"], "python")
-    fresh(dst)
+    dst = fresh_stage(s, "python")
     with zipfile.ZipFile(s["python_embed_zip"]) as z:
         z.extractall(dst)
     pth = [n for n in os.listdir(dst) if n.endswith("._pth")]
@@ -186,8 +219,7 @@ def stage_python(s):
 
 
 def stage_llm(s):
-    dst = os.path.join(s["stage"], "llm")
-    fresh(dst)
+    dst = fresh_stage(s, "llm")
     count = 0
     for name in os.listdir(s["llama_cpp"]):
         src = os.path.join(s["llama_cpp"], name)
@@ -209,8 +241,7 @@ def stage_llm(s):
 
 
 def stage_workflows(s):
-    dst = os.path.join(s["stage"], "workflows")
-    fresh(dst)
+    dst = fresh_stage(s, "workflows")
     templates = os.path.join(s["comfyui"], build_config()["templates"])
     official = build_config()["official_workflows"]
     for src_name, name in official:
@@ -257,8 +288,7 @@ def place_by_norm(path):
 def stage_setup(s):
     """The setup's page with Model Depot's own style sheet and fonts. The setup itself is compiled when packaging: it
     carries the package's manifest."""
-    dst = os.path.join(s["stage"], "ui")
-    fresh(dst)
+    dst = fresh_stage(s, "ui")
     shutil.copytree(os.path.join(HERE, "setup", "ui"), dst, dirs_exist_ok=True)
     shutil.copy2(os.path.join(REPO, "web", "app.css"), os.path.join(dst, "app.css"))
     shutil.copytree(os.path.join(REPO, "web", "fonts"), os.path.join(dst, "fonts"))
@@ -409,8 +439,7 @@ def update_manifest(version_text, installer, parts, urls, released):
 def write_update(s, setup_dir, setup_exe, parts):
     """The update folder: the setup and the parts under their update names, and latest.json when there is somewhere to
     download them from (build.json update.urls, or update_urls in the settings)."""
-    folder = os.path.join(s["output"], UPDATE_FOLDER)
-    fresh(folder)
+    folder = fresh_update(s)
     v = version()
     installer = {"file": update_file_name("setup", v, "exe"), "size": os.path.getsize(setup_exe), "sha256": file_sha256(setup_exe)}
     link_or_copy(setup_exe, os.path.join(folder, installer["file"]))

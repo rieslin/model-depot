@@ -92,6 +92,21 @@ def _digest(asset):
     return m.group(1) if m else None
 
 
+def clear_downloads(folder, names):
+    """Remove the archives fetched into the installation's downloads folder, and the folder once it is empty. Anything
+    else in it is not the installer's and stays."""
+    downloads = os.path.join(folder, "downloads")
+    for name in names:
+        try:
+            os.remove(os.path.join(downloads, os.path.basename(name)))
+        except OSError:
+            pass
+    try:
+        os.rmdir(downloads)
+    except OSError:
+        pass
+
+
 class Installer:
     def __init__(self, cfg, on_done, github=None, hf=None):
         self.cfg = cfg
@@ -190,7 +205,7 @@ class Installer:
             raise InstallError("no_release", "%s is not in %s" % (SERVER_EXE, tag))
         with open(os.path.join(target, "release.txt"), "w", encoding="utf-8") as f:
             f.write("%s cuda-%s\n" % (tag, flavour))
-        shutil.rmtree(os.path.join(folder, "downloads"), ignore_errors=True)
+        clear_downloads(folder, [server_asset["name"], runtime_asset["name"]])
         return server
 
     async def _model(self, session, folder, model):

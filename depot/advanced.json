@@ -35,6 +35,9 @@
     "site": {"value": "https://huggingface.co", "about": "Where Hugging Face files are downloaded from: huggingface.co, or a mirror that answers in the same way."},
     "hosts": {"value": ["huggingface.co", "hf.co", "www.huggingface.co"], "about": "Host names whose links the download drawer reads as Hugging Face links."}
   },
+  "store": {
+    "busy_waits": {"value": [0.02, 0.05, 0.1, 0.2, 0.4], "min": 0, "max": 10, "about": "Waits before each new try at reading or replacing a record file that another program holds open; after the last, the reading or saving fails and nothing is written."}
+  },
   "downloads": {
     "retry_delays": {"value": [10, 30, 90, 300, 600], "min": 0, "max": 86400, "about": "Waits before each retry of a failed download; after the last, the download stays failed."},
     "space_margin_mb": {"value": 256, "min": 0, "max": 1048576, "about": "Free space a download must leave on its disk."},
