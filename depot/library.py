@@ -27,7 +27,7 @@ import os
 import time
 import uuid
 
-from . import advanced, cards, companions, families, folders, hashing, image_meta, kinds, llm_install
+from . import advanced, cards, companions, families, folders, hashing, hfhub, image_meta, kinds, links, llm_install
 from . import reader as reader_mod, scan
 from . import names as names_mod, sidecar, thumbs, training, trash, updates, version_info, videos
 from .civitai import BATCH_SIZE, CivitaiClient, CivitaiError, version_url
@@ -37,8 +37,20 @@ from .store import Store, is_sha256, write_atomic
 log = logging.getLogger("depot.library")
 
 _READER_BUSY = ("queued", "reading", "waiting_gpu")     # the reader's states while a reading is in hand
+
+
+class LinkError(Exception):
+    """A link the user gave for a file names no civitai version and no Hugging Face file. code: link_bad |
+    link_needs_version (a model page of several versions, none of which lists the file)."""
+
+    def __init__(self, code):
+        super().__init__(code)
+        self.code = code
 MAX_INFO = 200                  # characters of a name or base model the user types in
 NO_CHECK_KINDS = ("upscaler", "text_encoder", "other")     # unknown to civitai: "no check needed", not "unidentified"
+MARKS = ("no_check", "huggingface", "linked")              # the index's `marked` values (db.py)
+# identified_by for each status that names the file (docs/接口约定.md)
+IDENTIFIED_BY = {"civitai": "civitai", "local": "local", "huggingface": "huggingface", "linked": "link"}
 
 
 def _loads(text, default=None):
@@ -374,8 +386,11 @@ class Library:
         civ = record.get("civitai") if isinstance(record.get("civitai"), dict) else None
         info = (record.get("sidecar") or {}).get("civitai_info") if isinstance(record.get("sidecar"), dict) else None
         fields = version_info.version_fields(civ.get("version")) if civ else None
+        link = self._link(record)
         if fields:
-            self.db.set_identity(sha, "civitai", fields, verified=True)
+            # a version the user linked the file to may list another fingerprint
+            verified = link["verified"] if link and link["site"] == "civitai" else True
+            self.db.set_identity(sha, "civitai", fields, verified=verified)
             self.db.set_civitai_state([sha], "found", civ.get("site"), civ.get("fetched_at"))
             done = 1
         else:
@@ -397,6 +412,9 @@ class Library:
         user = record.get("user") if isinstance(record.get("user"), dict) else {}
         if user.get("title") or user.get("base_model"):
             self.db.set_user_info(sha, user.get("title"), user.get("base_model"))
+        marked = self._marked(record)
+        if marked:
+            self.db.set_marked(sha, marked)
         return done
 
     def _import_sidecars(self):
@@ -592,9 +610,11 @@ class Library:
             version, bundled = version_info.pick_version(versions, sha, kinds_of.get(sha, ()))
             record = self.store.load(sha)
             before = self._civitai_version(record)
-            if version is None and before is not None and before.get("id") not in {v.get("id") for v in versions}:
+            linked = (self._link(record) or {}).get("site") == "civitai"
+            if version is None and before is not None and (linked or before.get("id") not in {v.get("id") for v in versions}):
                 # The version this file was known as is gone from civitai, while other models still carry the file
-                # along. What was saved about it stays: a model taken down is still that model.
+                # along; or the user linked the file to a version civitai does not name it by. What was saved about it
+                # stays: a model taken down is still that model, and the user's link is theirs to take back.
                 record["civitai"]["bundled_count"] = len(bundled)
                 self.store.save(sha, record)
                 self.db.set_civitai_state([sha], "bundled", site, now)
@@ -607,6 +627,8 @@ class Library:
                 cover = None
                 self.db.set_cover(sha, "pending")
             record["civitai"] = {"site": site, "fetched_at": now, "version": version, "bundled_count": len(bundled)}
+            if version is not None and linked:
+                record.pop("link", None)        # civitai names the file itself now: the user's link is not needed
             if version is None:
                 # civitai knows the file only as an extra that other models carry along: that is not a name for it.
                 record["civitai"]["bundled_in"] = version_info.bundle_summary(bundled)
@@ -1045,6 +1067,138 @@ class Library:
         self.store.save(sha, record)
         self.db.set_user_info(sha, user.get("title"), user.get("base_model"))
         self._changed()
+
+    # ---- the user's word on a file civitai does not name ----------------------------------------------------------
+    @staticmethod
+    def _link(record):
+        """The civitai version or Hugging Face file the user linked the file to: {"site": "civitai" | "huggingface",
+        "url", "verified", "at", …}, or None."""
+        link = record.get("link") if isinstance(record.get("link"), dict) else None
+        return link if link and link.get("site") in ("civitai", "huggingface") and link.get("url") else None
+
+    def _marked(self, record):
+        """The index's `marked` value a record stands for (db.py), or None."""
+        link = self._link(record)
+        if link and link["site"] == "huggingface":
+            return "huggingface" if link.get("verified") else "linked"
+        user = record.get("user") if isinstance(record.get("user"), dict) else {}
+        return "no_check" if user.get("no_check") else None
+
+    async def link(self, sha, text):
+        """Link a file to the civitai version or the Hugging Face file the user names. A civitai version's details
+        are taken whether or not it lists the file's fingerprint; the status says which ("civitai" or "linked").
+        Returns the file's status. Raises LookupError when no file here has this fingerprint, LinkError for a link that
+        names neither, CivitaiError or hfhub.HFError when the site cannot tell."""
+        if not self._here(sha):
+            raise LookupError(sha)
+        text = str(text or "").strip()
+        parsed = links.parse_url(text) if text else {"error": "unrecognized"}
+        if parsed.get("error"):
+            raise LinkError("link_bad")
+        now = time.time()
+        if parsed.get("hf") and hfhub.parse(text).get("error"):
+            raise LinkError("link_bad")
+        if parsed.get("hf"):
+            target = hfhub.parse(text)
+            info = await hfhub.head(target["hf"], proxy=self.cfg.proxy())
+            if self._link(self.store.load(sha)):
+                self.mark(sha, False)           # a new link replaces the one made before
+            record = self.store.load(sha)       # read after the wait: another step may have written it meanwhile
+            record["link"] = {"site": "huggingface", "url": target["page"], "repo": target["repo"], "name": target["name"],
+                              "verified": info.get("sha256") == sha, "at": now}
+            self._drop_mark(record)
+            self.store.save(sha, record)
+            self.db.set_marked(sha, self._marked(record))
+            self._changed()
+            return self.status_of(sha)
+        client = self._get_client()
+        if parsed.get("version_id"):
+            site, version = await client.get_version(parsed["version_id"], force=True)
+        else:
+            site, model = await client.get_model(parsed["model_id"], force=True)
+            versions = [dict(v, modelId=model.get("id"), model={k: model.get(k) for k in ("name", "type", "nsfw", "poi")})
+                        for v in model.get("modelVersions") or [] if isinstance(v, dict)]
+            # the version that lists this file; on a page of one version, that one
+            version = next((v for v in versions if sha in version_info.version_hashes(v)), None)
+            if version is None and len(versions) == 1:
+                version = versions[0]
+            if version is None:
+                raise LinkError("link_needs_version")
+        fields = version_info.version_fields(version)
+        if not fields:
+            raise LinkError("link_bad")
+        verified = sha in version_info.version_hashes(version)
+        if self._link(self.store.load(sha)):
+            self.mark(sha, False)               # a new link replaces the one made before
+        record = self.store.load(sha)           # read after the wait
+        before = record.get("civitai") if isinstance(record.get("civitai"), dict) else {}
+        record["civitai"] = {"site": site, "fetched_at": now, "version": version,
+                             "bundled_count": before.get("bundled_count") or 0}
+        if before.get("bundled_in"):
+            record["civitai"]["bundled_in"] = before["bundled_in"]
+        record["link"] = {"site": "civitai", "url": version_url(site, fields["model_id"], fields["version_id"]),
+                          "verified": verified, "at": now}
+        self._drop_mark(record)
+        self.store.save(sha, record)
+        self.db.set_identity(sha, "civitai", fields, verified=verified)
+        self.db.set_marked(sha, None)
+        self.db.set_civitai_state([sha], "found", site, now)
+        self.db.redraft_card(sha)
+        if (self.db.model(sha) or {"cover_state": None})["cover_state"] != "ready":
+            self.db.set_cover(sha, "pending")
+            self._queue_cover(sha)
+        self._notes_wanted.add(sha)
+        self._changed()
+        self._kick("cards")
+        return self.status_of(sha)
+
+    @staticmethod
+    def _drop_mark(record):
+        user = record.get("user") if isinstance(record.get("user"), dict) else None
+        if user and user.pop("no_check", None):
+            record["user"] = user
+
+    def mark(self, sha, no_check):
+        """no_check True: the user says the file needs no check. False: back to how the program sees the file, without
+        the user's mark and without a link they made. Returns the file's status; LookupError when no file here has
+        this fingerprint."""
+        if not self._here(sha):
+            raise LookupError(sha)
+        record = self.store.load(sha)
+        link = self._link(record)
+        if link:
+            record.pop("link")
+            if link["site"] == "civitai":
+                # back to what civitai itself says about the fingerprint: nothing, or that other models carry it along
+                civ = record.get("civitai") if isinstance(record.get("civitai"), dict) else {}
+                if civ.get("bundled_count"):
+                    record["civitai"] = {k: civ[k] for k in ("site", "fetched_at", "bundled_count", "bundled_in") if k in civ}
+                    record["civitai"]["version"] = None
+                else:
+                    record.pop("civitai", None)
+                cover = record.get("cover") if isinstance(record.get("cover"), dict) else None
+                if cover and cover.get("source") == "civitai":
+                    record.pop("cover")
+                    self.db.set_cover(sha, "none")
+                self.db.clear_identity(sha, "civitai")
+                self.db.set_civitai_state([sha], "bundled" if civ.get("bundled_count") else "not_found",
+                                          civ.get("site"), time.time())
+                self.db.redraft_card(sha)
+        user = dict(record.get("user") or {}) if isinstance(record.get("user"), dict) else {}
+        if no_check:
+            user["no_check"] = True
+        else:
+            user.pop("no_check", None)
+        record["user"] = user
+        self.store.save(sha, record)
+        self.db.set_marked(sha, self._marked(record))
+        self._changed()
+        self._kick("cards")
+        return self.status_of(sha)
+
+    def status_of(self, sha):
+        rows = self.db.joined_by_sha(sha)
+        return self.file_status(rows[0]) if rows else None
 
     # ---- cards -----------------------------------------------------------------------------------------------------
     def _kind_of(self, sha):
@@ -1859,15 +2013,19 @@ class Library:
 
     @staticmethod
     def file_status(row):
-        """civitai | local | no_check | unidentified | waiting | error. "local": the details are this computer's own, the old
-        WebUI's files or, for a model one trained (the user's word, 2026-10-06), the training facts in its header."""
+        """civitai | linked | huggingface | local | no_check | unidentified | waiting | error. "local": the details are this
+        computer's own, the old WebUI's files or, for a model one trained (the user's word, 2026-10-06), the training facts
+        in its header. "linked": the user linked the file to a civitai version or a Hugging Face file that lists another
+        fingerprint; "huggingface": to a Hugging Face file with this fingerprint."""
         source, _fields = Library._identity(row)
         if source == "civitai":
-            return "civitai"
+            return "linked" if row["verified"] == 0 else "civitai"
         if source == "sidecar":
             return "local"
         if row["sha256"] is None:
             return "error" if row["hash_error"] else "waiting"
+        if row["marked"] in MARKS:
+            return row["marked"]
         if row["civitai_state"] == "pending":
             return "waiting"
         if Library._training_facts(row):
@@ -1922,6 +2080,7 @@ class Library:
         if source and version_name:
             version_name = names_mod.version_name(version_name, base_model)
         sha = row["sha256"]
+        status = self.file_status(row)
         badge = self._update_badge(sha) if source == "civitai" else None
         civitai = None
         if source and fields.get("model_id") and fields.get("version_id"):
@@ -1953,8 +2112,8 @@ class Library:
             "tags": [],
             "card_state": (row["card_state"] or "empty") if sha and cards.card_kind(row["kind"]) else "empty",
             "usage": {"count": 0, "last_used": None},
-            "identified_by": {"civitai": "civitai", "sidecar": "local"}.get(source)
-            or ("local" if sha and self.file_status(row) == "local" else None),
+            "identified_by": IDENTIFIED_BY.get(status),
+            "status": status,
             "shadowed": bool(row["shadowed"]),
         }
 
@@ -2026,6 +2185,8 @@ class Library:
             s["video_url"] = s["local_url"] + "/video" if video else None
             s["video_cached"] = video and os.path.isfile(self.sample_video_path(sha, i))
         obj["bundled_in"] = {"count": rows[0]["bundled"] or 0, "examples": civ.get("bundled_in") or []}
+        link = self._link(record)
+        obj["link"] = {k: link.get(k) for k in ("site", "url", "verified", "repo", "name")} if link else None
         # what the user added and changed
         user = record.get("user") if isinstance(record.get("user"), dict) else {}
         title, _version_name, base_model = self._original(rows[0])
@@ -2050,7 +2211,8 @@ class Library:
         revision = self.db.revision()
         if self._summary and self._summary[0] == revision:
             return self._summary[1]
-        total = {"files": 0, "bytes": 0, "civitai": 0, "local": 0, "no_check": 0, "unidentified": 0, "waiting": 0, "error": 0}
+        total = {"files": 0, "bytes": 0, "civitai": 0, "huggingface": 0, "linked": 0, "local": 0, "no_check": 0,
+                 "unidentified": 0, "waiting": 0, "error": 0}
         by_kind = {}
         for row in self.db.joined():
             status = self.file_status(row)
@@ -2058,8 +2220,11 @@ class Library:
                 bucket["files"] += 1
                 bucket["bytes"] += row["bytes"]
                 bucket[status] += 1
-        out = dict(total, identified=total["civitai"] + total["local"],
-                   by_kind={k: dict(v, identified=v["civitai"] + v["local"]) for k, v in by_kind.items()})
+
+        def identified(b):
+            return sum(b[s] for s in IDENTIFIED_BY)
+        out = dict(total, identified=identified(total),
+                   by_kind={k: dict(v, identified=identified(v)) for k, v in by_kind.items()})
         self._summary = (revision, out)
         return out
 
@@ -2095,14 +2260,19 @@ class Library:
         out = []
         for row in self.db.joined():
             obj = self.model_object(row)
+            # the Hugging Face file the user linked it to
+            link = self._link(self.store.load(row["sha256"])) if row["marked"] in ("huggingface", "linked") else None
             out.append({
                 "sha256": obj["sha256"], "name": obj["comfy_name"], "comfy_type": obj["comfy_type"], "kind": obj["kind"],
                 "family": obj["family"], "base_model": obj["base_model"], "title": obj["title"],
                 "version_name": obj["version_name"], "bytes": obj["bytes"], "folder": row["folder"],
-                "status": self.file_status(row), "civitai_url": obj["civitai"]["url"] if obj["civitai"] else None,
+                "status": obj["status"], "civitai_url": obj["civitai"]["url"] if obj["civitai"] else None,
                 "shadowed": obj["shadowed"], "error": row["hash_error"],
                 "format": row["ext"].lstrip("."), "cover": obj["cover"],
                 # civitai lists the file, but only as an extra attached to this many other models
                 "bundled": row["bundled"] if row["civitai_state"] == "bundled" else 0,
+                # what the user said about the file: their mark, or a link they made (the page offers to take it back)
+                "user_marked": bool(row["marked"]) or obj["status"] == "linked",
+                "link": {"url": link["url"], "name": link.get("name"), "repo": link.get("repo")} if link else None,
             })
         return out

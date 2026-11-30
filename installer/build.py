@@ -39,6 +39,7 @@ The package (the output folder):
         <Name>-<version>-windows-x64-setup.exe          the setup, which carries the manifest, 7-Zip and its page
         <Name>-<part_version>-windows-x64-part-<part>.7z the parts (hard links to setup\\<part>.7z)
         latest.json                                    the update manifest, when build.json names update.urls
+        latest.json.sig                                its signature, written by publish_update.py (not by the build)
 
 A part's part_version is the version in which its content last changed: the same files give the same fingerprint
 whatever their dates, so a part restaged without change keeps its archive, its part_version and its file name, and the
@@ -173,7 +174,9 @@ def fresh_update(s):
         prefix = (product_info()["name"].replace(" ", "-") + "-").lower()
         foreign = sorted(n for n in os.listdir(folder)
                          if not (os.path.isfile(os.path.join(folder, n))
-                                 and (n.lower() == "latest.json" or (n.lower().startswith(prefix) and n.lower().endswith((".7z", ".exe"))))))
+                                 # latest.json.sig: the signature publish_update.py writes beside the manifest
+                                 and (n.lower() in ("latest.json", "latest.json.sig")
+                                      or (n.lower().startswith(prefix) and n.lower().endswith((".7z", ".exe"))))))
         if foreign:
             sys.exit("%s: output is %s, whose %s folder holds what the build did not put there (%s). Nothing was deleted; "
                      "name the build's own output folder." % (s.get("settings_file", "the settings"), s["output"], UPDATE_FOLDER, ", ".join(foreign[:8])))

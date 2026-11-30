@@ -104,7 +104,7 @@ const WORDS = {
     bad_path: ['路径无效。', 'This path is not valid.'],
     protected: ['不能安装到 Windows 或 Program Files 文件夹。', 'The Windows and Program Files folders cannot be used.'],
     not_writable: ['该位置无法写入。', 'This location cannot be written to.'],
-    folder_taken: ['该文件夹中已有其他程序的文件，不能安装到此处。请选择其他位置。', 'This folder already holds another program\'s files and cannot be used. Choose another location.'],
+    folder_taken: ['该文件夹中已有其他程序的文件，不能安装到此处。', 'This folder already holds another program\'s files and cannot be used.'],
     no_room: ['磁盘空间不足：需要 {need}，可用 {free}。', 'Not enough disk space: {need} needed, {free} free.'],
     non_ascii: ['路径包含中文或其他非英文字符，部分程序可能无法正常工作。', 'The path has non-English characters; some programs may not work with it.'],
     comfyui_running: ['ComfyUI 正在运行（可能由其他程序在后台启动）。请先关闭它，再继续。', 'ComfyUI is running (perhaps started in the background by another program). Close it, then continue.'],

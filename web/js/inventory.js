@@ -4,10 +4,16 @@ import { api } from './api.js';
 import { h, clear, fill, formatBytes, formatDuration } from './dom.js';
 import { t, locale, joinList } from './i18n.js';
 import { pageSetting, serverState } from './ui.js';
+import { editOnOpen } from './dossier.js';
 
-const STATUS_KEYS = { civitai: 'inv.status_civitai', local: 'inv.status_local', no_check: 'inv.status_no_check', unidentified: 'inv.status_unidentified',
+const STATUS_KEYS = { civitai: 'inv.status_civitai', huggingface: 'inv.status_huggingface', linked: 'inv.status_linked',
+  local: 'inv.status_local', no_check: 'inv.status_no_check', unidentified: 'inv.status_unidentified',
   waiting: 'inv.status_waiting', error: 'inv.status_error' };
-const STATUS_CLASS = { civitai: 'good', local: 'good', no_check: 'dim', unidentified: 'warn', waiting: 'dim', error: 'bad' };
+const STATUS_CLASS = { civitai: 'good', huggingface: 'good', linked: '', local: 'good', no_check: 'dim', unidentified: 'warn',
+  waiting: 'dim', error: 'bad' };
+// what "identified" is made of, in this order
+const SPLIT_KEYS = { civitai: 'inv.split_civitai', huggingface: 'inv.split_huggingface', linked: 'inv.split_linked',
+  local: 'inv.split_local' };
 // Files of other kinds (detection and face-swap models of custom nodes and the like) are not shown anywhere, here
 // neither: the counts below leave them out too. The program still keeps them in its index.
 // civitai's trouble in words, not codes
@@ -27,7 +33,8 @@ function shownSummary(s) {
     const hidden = out.by_kind[kind];
     if (!hidden) continue;
     delete out.by_kind[kind];
-    for (const key of ['files', 'bytes', 'civitai', 'local', 'identified', 'no_check', 'unidentified', 'waiting', 'error']) out[key] -= hidden[key] || 0;
+    for (const key of ['files', 'bytes', 'civitai', 'huggingface', 'linked', 'local', 'identified', 'no_check', 'unidentified',
+      'waiting', 'error']) out[key] -= hidden[key] || 0;
   }
   return out;
 }
@@ -46,7 +53,10 @@ export function renderInventory(root) {
   const mine = current;
   const view = { revision: -1, files: [], summary: null, progress: null, status: 'unidentified', kind: '', query: '',
     message: null, loading: false, fetchedAt: 0, fillNeeds: null, fillRunning: false, fillReading: 0, needsAt: 0,
-    needsLoading: false };
+    needsLoading: false,
+    // the file whose actions are open, the links typed per file, each file's last outcome, the files acted on here
+    // (they stay in the list after their status changes, so the outcome can be read), and a request under way
+    open: null, drafts: {}, results: {}, touched: new Set(), busy: null };
 
   // What filling in the details would do: counted on the server over every model, so read when the page opens and
   // when something changed it, not with every refresh.
@@ -106,7 +116,8 @@ export function renderInventory(root) {
     const box = (label, value, extra) => h('div', null, h('b', null, String(value)), label, extra ? h('div', { class: 'dim' }, extra) : null);
     fill(numbers,
       box(t('inv.n_files'), s.files, formatBytes(s.bytes)),
-      box(t('inv.n_identified'), s.identified, t('inv.n_identified_split', { civitai: s.civitai, local: s.local })),
+      box(t('inv.n_identified'), s.identified, Object.keys(SPLIT_KEYS).filter((k) => k === 'civitai' || s[k])
+        .map((k) => t(SPLIT_KEYS[k], { n: s[k] || 0 })).join(t('inv.split_sep'))),
       box(t('inv.n_unidentified'), s.unidentified),
       s.no_check ? box(t('inv.n_no_check'), s.no_check) : null,
       box(t('inv.n_waiting'), s.waiting),
@@ -222,7 +233,8 @@ export function renderInventory(root) {
   filters.append(
     h('label', null, t('inv.filter_status'),
       h('select', { onchange: (e) => { view.status = e.target.value; drawTable(); } },
-        ['unidentified', 'no_check', 'local', 'civitai', 'waiting', 'error', ''].map((s) => h('option', { value: s, selected: view.status === s }, s ? t(STATUS_KEYS[s]) : t('inv.all'))))),
+        ['unidentified', 'linked', 'no_check', 'local', 'huggingface', 'civitai', 'waiting', 'error', '']
+          .map((s) => h('option', { value: s, selected: view.status === s }, s ? t(STATUS_KEYS[s]) : t('inv.all'))))),
     h('label', null, t('inv.filter_kind'),
       h('select', { onchange: (e) => { view.kind = e.target.value; drawTable(); } },
         h('option', { value: '' }, t('inv.all')),
@@ -230,27 +242,99 @@ export function renderInventory(root) {
     h('input', { type: 'text', placeholder: t('inv.search'), oninput: (e) => { view.query = e.target.value; drawTable(); } }),
   );
 
+  // A file civitai does not name, or one the user linked or marked, opens its actions in a row below it.
+  const actionable = (f) => Boolean(f.sha256) && (f.status === 'unidentified' || f.user_marked);
+
+  async function act1(f, fn, outcome) {
+    view.busy = f.sha256;
+    view.touched.add(f.sha256);
+    drawTable();
+    try {
+      const res = await fn();
+      view.results[f.sha256] = outcome ? outcome(res) : null;
+      if (res && res.status && res.status !== 'unidentified') delete view.drafts[f.sha256];
+    } catch (e) {
+      view.results[f.sha256] = { text: e.message, cls: 'bad' };
+    }
+    view.busy = null;
+    await tick(true);
+    drawTable();
+  }
+
+  function actions(f) {
+    const busy = view.busy === f.sha256;
+    const link = () => {
+      const url = (view.drafts[f.sha256] || '').trim();
+      if (!url || busy) return;
+      act1(f, () => api('POST', '/api/ui/models/' + f.sha256 + '/link', { url }),
+        (res) => (res.status === 'civitai' || res.status === 'huggingface' ? { text: t('inv.link_match'), cls: 'good' }
+          : { text: t('inv.link_mismatch'), cls: '' }));
+    };
+    const input = h('input', { type: 'text', placeholder: t('inv.link_placeholder'), value: view.drafts[f.sha256] || '',
+      'data-link': f.sha256, disabled: busy,
+      oninput: (e) => { view.drafts[f.sha256] = e.target.value; },
+      onkeydown: (e) => { if (e.key === 'Enter') link(); } });
+    // civitai lists the file as something other models carry along: no check is the likely answer
+    const noCheckFirst = !f.user_marked && f.bundled > 0;
+    const result = view.results[f.sha256];
+    return h('tr', { class: 'inv-act' }, h('td', { colspan: 7 },
+      h('div', { class: 'inv-line' }, h('b', null, t('inv.link_label')), input,
+        h('button', { class: noCheckFirst ? '' : 'primary', disabled: busy, onclick: link }, t('inv.link_go'))),
+      result ? h('p', { class: 'inv-result ' + result.cls, role: 'status' }, result.text) : null,
+      h('div', { class: 'inv-line' }, h('b', null, t('inv.more_label')),
+        f.user_marked
+          ? h('button', { disabled: busy, onclick: () => act1(f, () => api('PUT', '/api/ui/models/' + f.sha256 + '/mark', { no_check: false })) }, t('inv.undo'))
+          : h('button', { class: noCheckFirst ? 'primary' : '', disabled: busy,
+            onclick: () => act1(f, () => api('PUT', '/api/ui/models/' + f.sha256 + '/mark', { no_check: true })) }, t('inv.mark_no_check')),
+        h('button', { disabled: busy, onclick: () => { editOnOpen(f.sha256); location.hash = '#/m/' + f.sha256; } }, t('dos.edit')))));
+  }
+
+  function modelCell(f) {
+    if (f.link) {
+      return [h('a', { href: f.link.url, target: '_blank', rel: 'noreferrer' }, f.link.repo ? f.link.repo + ' / ' + f.link.name : f.link.url)];
+    }
+    if (f.civitai_url || f.status === 'local') {
+      return [f.civitai_url ? h('a', { href: f.civitai_url, target: '_blank', rel: 'noreferrer' }, f.title) : f.title,
+        f.version_name ? h('div', { class: 'dim' }, f.version_name) : null];
+    }
+    return f.bundled ? h('span', { class: 'dim' }, t('inv.bundled', { n: f.bundled })) : '';
+  }
+
   function drawTable() {
     const q = view.query.trim().toLowerCase();
-    const rows = view.files.filter((f) => (!view.status || f.status === view.status) && (!view.kind || f.kind === view.kind)
+    const rows = view.files.filter((f) => (!view.status || f.status === view.status || view.touched.has(f.sha256))
+      && (!view.kind || f.kind === view.kind)
       && (!q || (f.name + ' ' + (f.title || '') + ' ' + f.folder).toLowerCase().includes(q)));
+    // a redraw keeps the cursor where it was in a link being typed
+    const typing = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.link : null;
+    const caret = typing ? document.activeElement.selectionStart : null;
+    if (view.open && !rows.some((f) => f.sha256 === view.open && actionable(f))) view.open = null;
+    const body = [];
+    for (const f of rows) {
+      const can = actionable(f);
+      const open = can && view.open === f.sha256;
+      body.push(h('tr', { class: can ? 'inv-row' + (open ? ' inv-open' : '') : null, 'aria-expanded': can ? String(open) : null,
+        onclick: can ? (e) => { if (e.target.closest('a')) return; view.open = open ? null : f.sha256; drawTable(); } : null },
+        h('td', { class: 'path' }, f.name, f.shadowed ? h('span', { class: 'warn' }, ' ' + t('inv.shadowed')) : null),
+        h('td', null, t('kind.' + f.kind), h('div', { class: 'dim' }, f.comfy_type)),
+        h('td', null, f.family === 'unknown' ? '' : f.family, f.base_model ? h('div', { class: 'dim' }, f.base_model) : null),
+        h('td', { class: 'num' }, formatBytes(f.bytes)),
+        h('td', { class: STATUS_CLASS[f.status] || null }, t(STATUS_KEYS[f.status]), f.error ? h('div', null, f.error) : null),
+        h('td', null, modelCell(f)),
+        h('td', { class: 'path dim' }, f.folder)));
+      if (open) body.push(actions(f));
+    }
     fill(table,
       h('p', { class: 'dim' }, t('inv.shown', { n: rows.length, total: view.files.length })),
       h('table', null,
         h('thead', null, h('tr', null, h('th', null, t('inv.col_name')), h('th', null, t('inv.col_kind')),
           h('th', null, t('inv.col_family')), h('th', { class: 'num' }, t('inv.col_size')), h('th', null, t('inv.col_status')),
           h('th', null, t('inv.col_model')), h('th', null, t('inv.col_folder')))),
-        h('tbody', null, rows.map((f) => h('tr', null,
-          h('td', { class: 'path' }, f.name, f.shadowed ? h('span', { class: 'warn' }, ' ' + t('inv.shadowed')) : null),
-          h('td', null, t('kind.' + f.kind), h('div', { class: 'dim' }, f.comfy_type)),
-          h('td', null, f.family === 'unknown' ? '' : f.family, f.base_model ? h('div', { class: 'dim' }, f.base_model) : null),
-          h('td', { class: 'num' }, formatBytes(f.bytes)),
-          h('td', { class: STATUS_CLASS[f.status] }, t(STATUS_KEYS[f.status]), f.error ? h('div', null, f.error) : null),
-          h('td', null, f.status === 'civitai' || f.status === 'local'
-            ? [f.civitai_url ? h('a', { href: f.civitai_url, target: '_blank', rel: 'noreferrer' }, f.title) : f.title,
-              f.version_name ? h('div', { class: 'dim' }, f.version_name) : null]
-            : f.bundled ? h('span', { class: 'dim' }, t('inv.bundled', { n: f.bundled })) : ''),
-          h('td', { class: 'path dim' }, f.folder))))));
+        h('tbody', null, body)));
+    if (typing) {
+      const again = table.querySelector('input[data-link="' + typing + '"]');
+      if (again) { again.focus(); if (caret !== null) again.setSelectionRange(caret, caret); }
+    }
   }
 
   async function tick(force) {

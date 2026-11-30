@@ -13,7 +13,7 @@ import time
 
 log = logging.getLogger("depot.db")
 
-SCHEMA_VERSION = 8
+SCHEMA_VERSION = 9
 
 _DOWNLOADS = """
 CREATE TABLE IF NOT EXISTS downloads (
@@ -88,6 +88,7 @@ _MIGRATIONS = {
     7: _URL,
     # A version with only video examples has a cover now (its first frame): those without one are looked at again.
     8: ("UPDATE models SET cover_state='pending' WHERE cover_state='none'",),
+    9: ("ALTER TABLE models ADD COLUMN marked TEXT",),
 }
 
 _CARD_KINDS = "('checkpoint', 'diffusion_model', 'lora', 'embedding')"
@@ -145,7 +146,10 @@ CREATE TABLE IF NOT EXISTS models (
   card_state TEXT NOT NULL DEFAULT 'empty',
   card_drafted INTEGER NOT NULL DEFAULT 0,
   user_title TEXT,                        -- the name the user gave the model; NULL: not given
-  user_base_model TEXT                    -- the base model the user gave it; NULL: not given
+  user_base_model TEXT,                   -- the base model the user gave it; NULL: not given
+  -- the user's word on a file civitai does not name: no_check | huggingface (a linked Hugging Face file with this
+  -- fingerprint) | linked (a linked Hugging Face file that has another one); NULL: none
+  marked TEXT
 );
 """
 
@@ -466,6 +470,13 @@ class Index:
             self.conn.execute("UPDATE models SET user_title=?, user_base_model=? WHERE sha256=?", (title, base_model, sha256))
             self._bump()
 
+    def set_marked(self, sha256, marked):
+        """The user's word on a file civitai does not name (the `marked` column), or None."""
+        with self.tx():
+            self.ensure_model(sha256)
+            self.conn.execute("UPDATE models SET marked=? WHERE sha256=?", (marked, sha256))
+            self._bump()
+
     def warm_candidates(self):
         """[(sha256, model_id)] of the models here that civitai named, oldest in the library first: what warming up
         reads ahead of time."""
@@ -516,7 +527,7 @@ class Index:
     # ---- reading for the API ---------------------------------------------------------------------------------------
     _JOIN = ("SELECT f.*, m.civitai_state, m.civitai_site, m.bundled, m.source, m.model_id, m.version_id, m.title, m.version_name,"
              " m.model_type, m.base_model, m.family AS model_family, m.trigger_words, m.verified, m.cover_state,"
-             " m.cover_level, m.cover_source, m.card_state, m.user_title, m.user_base_model"
+             " m.cover_level, m.cover_source, m.card_state, m.user_title, m.user_base_model, m.marked"
              " FROM files f LEFT JOIN models m ON m.sha256 = f.sha256 WHERE f.present=1")
 
     def joined(self):

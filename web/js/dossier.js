@@ -25,6 +25,10 @@ const KEY_OTHER = 'md.other_params';           // '1': that panel's "Other setti
 const KEY_SOUND = 'md.video_sound';            // '1': the larger view plays videos with their sound on
 const THUMB_ASPECT = 70 / 97;
 const COPIED_MS = 1600;           // how long a copy button says "copied"
+
+// A model the next opening shows straight in the form (the inventory's "Edit details").
+let editNext = null;
+export function editOnOpen(sha) { editNext = sha; }
 const READER_BUSY = ['queued', 'reading', 'waiting_gpu'];       // the local model's states while a reading is to come
 
 const CARD_LABEL = {
@@ -399,6 +403,10 @@ export class Dossier {
     this.index = 0;
     this.draw(false);
     this.root.scrollTop = 0;
+    if (editNext === sha) {         // opened from the inventory's "Edit details": straight into the form
+      editNext = null;
+      this.startEdit();
+    }
     // The first time a model is opened, its civitai page is read: one request, as a visit to the page would be.
     if (detail.page && detail.page.state === 'missing' && !(this.pageError && this.pageError.sha === sha)) this.readPage(false);
     else this.askReader();
@@ -540,8 +548,9 @@ export class Dossier {
 
   sourceText() {
     const d = this.detail;
-    const named = { civitai: t('dos.source_civitai'), local: t('dos.source_local') }[d.identified_by];
-    return named || (d.training ? t('dos.source_training') : t('dos.source_none'));
+    const named = { civitai: 'dos.source_civitai', local: 'dos.source_local', linked: 'dos.source_linked',
+      huggingface: 'dos.source_huggingface', no_check: 'dos.source_no_check' }[d.status];
+    return named ? t(named) : (d.training ? t('dos.source_training') : t('dos.source_none'));
   }
 
   // A redraw nobody asked for (the civitai page read, the card read by the local model) waits until the arrival has

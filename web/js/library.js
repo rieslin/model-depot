@@ -488,7 +488,7 @@ export class Library {
     // The entry number is the short fingerprint civitai itself shows (AutoV2: the first ten characters of the SHA-256).
     // Below it, what tells two entries apart: the kind when every type is listed, the version when one type is.
     const code = m.sha256 ? m.sha256.slice(0, 10).toUpperCase() : t('lib.pending');
-    const meta = !m.identified_by ? [t('lib.unidentified'), formatBytes(m.bytes)]
+    const meta = !m.identified_by && m.status !== 'no_check' ? [t('lib.unidentified'), formatBytes(m.bytes)]
       : this.kind && !inSet ? [formatBytes(m.bytes), m.version_name] : [kind, formatBytes(m.bytes)];
     const title = titleOf(m, currentLang());
     return h('button', { class: 'card' + (m.hash_pending ? ' waiting' : ''), type: 'button', 'data-sha': m.sha256 || '',

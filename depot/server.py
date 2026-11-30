@@ -250,6 +250,8 @@ class Server:
         r.add_get("/api/ui/updates", self.ui_updates)
         r.add_post("/api/ui/updates", self.ui_updates_action)
         r.add_put("/api/ui/models/{sha256}/updates", self.ui_update_prefs)
+        r.add_post("/api/ui/models/{sha256}/link", self.ui_link)
+        r.add_put("/api/ui/models/{sha256}/mark", self.ui_mark)
         r.add_get("/api/ui/models/{sha256}/samples/{index}", self.ui_sample)
         r.add_post("/api/ui/models/{sha256}/page", self.ui_read_page)
         r.add_post("/api/ui/models/{sha256}/notes", self.ui_read_notes)
@@ -720,6 +722,38 @@ class Server:
         else:
             raise ApiError(400, "bad_request")
         return web.json_response({"progress": self.library.update_progress()})
+
+    async def ui_link(self, request):
+        """{"url"}: link a file civitai does not name to a civitai version or a Hugging Face file. Returns {"status"}:
+        civitai or huggingface when that version or file lists this fingerprint, else linked."""
+        body = await self._json_body(request)
+        sha = request.match_info["sha256"].lower()
+        if not isinstance(body.get("url"), str):
+            raise ApiError(400, "bad_request")
+        try:
+            status = await self.library.link(sha, body["url"])
+        except LookupError as e:
+            raise ApiError(404, "not_found", "err.model_not_found") from e
+        except library_mod.LinkError as e:
+            raise ApiError(400, e.code, {"link_needs_version": "err.link_needs_version"}.get(e.code, "err.link_bad")) from e
+        except CivitaiError as e:
+            raise _civitai_api_error(e) from e
+        except hfhub.HFError as e:
+            raise _hf_api_error(e.code) from e
+        return web.json_response({"status": status})
+
+    async def ui_mark(self, request):
+        """{"no_check": true}: the user says a file needs no check; false: back to the program's own view of it, without
+        the user's mark and without a link they made. Returns {"status"}."""
+        body = await self._json_body(request)
+        sha = request.match_info["sha256"].lower()
+        if not isinstance(body.get("no_check"), bool):
+            raise ApiError(400, "bad_request")
+        try:
+            status = self.library.mark(sha, body["no_check"])
+        except LookupError as e:
+            raise ApiError(404, "not_found", "err.model_not_found") from e
+        return web.json_response({"status": status})
 
     async def ui_update_prefs(self, request):
         """{"muted": bool} stops or resumes checking a file for new versions; {"ignore": [version ids]} leaves those
