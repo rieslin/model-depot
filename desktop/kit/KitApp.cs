@@ -29,6 +29,10 @@ namespace AppBase.Kit
         public KitBridge Bridge;
         public KitEngine Engine;            // null when shell.engine is null
         public KitTray Tray;                // null when shell.tray.enabled is false
+        // KitContext.SetTrayTooltip and SetTrayIcon, kept here so they also apply to a tray made later; a new request
+        // object for every call, so setting the same file again retries it
+        public volatile string TrayTooltip;
+        public volatile Tuple<string> TrayIconRequest;
         public KitUpdate Update;            // null when shell.update is null
         public int ExitCode;
         public bool Guarded, Relaunch;      // a guard watches this run; app.relaunch asked for a new instance

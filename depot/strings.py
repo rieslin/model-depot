@@ -687,6 +687,7 @@ STRINGS = {
     "dos.update_about": ("新版说明", "About the new version"),
     "dos.entries": ("该页面的新条目 · {n}", "New on this page · {n}"),
     "dos.entries_more": ("另有 {n} 个", "{n} more"),
+    "dos.other_bases": ("其他基础模型的版本 · {n}", "Other base models · {n}"),
     "dos.entry_also": ("另有 {list}", "also {list}"),
     "dos.entry_download": ("下载…", "Download…"),
     "dos.update_mute": ("不再检查此模型的更新", "Stop checking this model for updates"),

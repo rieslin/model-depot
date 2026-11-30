@@ -1132,14 +1132,18 @@ export class Dossier {
     } else if (!u.muted) {
       parts.push(h('p', { class: 'dos-none' }, t('dos.update_none')));
     }
-    if (!u.muted && u.entries.length) {
-      const rows = u.entries.map((e) => h('div', { class: 'entry' },
+    // new entries of this base model; those made for other base models listed apart and not counted
+    const listed = (key, label, list, total) => {
+      if (u.muted || !list || !list.length) return;
+      const rows = list.map((e) => h('div', { class: 'entry' },
         h('span', { class: 'e-name' }, e.name, h('small', null, [e.base_model, day(e.published_at),
           e.also.length ? t('dos.entry_also', { list: e.also.join(' & ') }) : null].filter(Boolean).join(' · '))),
         h('button', { class: 'link-btn', type: 'button', onclick: () => this.ctx.openLink && this.ctx.openLink(e.url) }, t('dos.entry_download'))));
-      if (u.entries_total > u.entries.length) rows.push(h('p', { class: 'ent-more' }, t('dos.entries_more', { n: u.entries_total - u.entries.length })));
-      parts.push(this.fold('entries', t('dos.entries', { n: u.entries_total }), rows));
-    }
+      if (total > list.length) rows.push(h('p', { class: 'ent-more' }, t('dos.entries_more', { n: total - list.length })));
+      parts.push(this.fold(key, t(label, { n: total }), rows));
+    };
+    listed('entries', 'dos.entries', u.entries, u.entries_total);
+    listed('other-bases', 'dos.other_bases', u.other_bases, u.other_bases_total);
     parts.push(h('p', { class: 'upd-mute' }, h('label', { class: 'opt-check' },
       h('input', { type: 'checkbox', checked: Boolean(u.muted), onchange: (e) => this.setUpdates({ muted: e.target.checked }) }),
       t('dos.update_mute'))));

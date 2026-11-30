@@ -79,6 +79,19 @@ namespace AppBase.Kit
 
         // True when the product shows a tray menu of its own at this point; the kernel's menu then stays closed.
         public virtual bool ShowTrayMenu(KitContext context, System.Drawing.Point at) => false;
+
+        // The kernel's tray menu is opening (ShowTrayMenu returned false) with the entries of shell.tray.menu in the
+        // language of the moment. Change them or add the product's own; hidden entries are left out, and separators left
+        // at an end or next to each other are dropped.
+        public virtual void OnTrayMenuOpening(KitContext context, IList<KitTrayItem> items) { }
+
+        // A click on the tray icon; a double click arrives after its single click. True when the product handled it: the
+        // kernel then skips shell.tray.left_click. The right button opens the menu either way.
+        public virtual bool OnTrayClick(KitContext context, MouseButtons button, bool doubleClick) => false;
+
+        // Settings were changed and applied (settings.set, shell.setInterfaceScale, KitContext.SetSettings): on the window's
+        // thread, right after settings.changed. Before the window exists (SetSettings in OnAutostart) on the calling thread.
+        public virtual void OnSettingsChanged(KitContext context, IList<string> changed) { }
     }
 
     public static class KitHost
@@ -292,12 +305,55 @@ namespace AppBase.Kit
         public void Emit(string eventName, object data) => app.Bridge.Emit(eventName, data);
         public void ShowWindow() => app.Window.BeginInvoke((Action)(() => app.Window.ShowFromOutside()));
 
-        // A system notification (a tray balloon); clicking it opens the window and sends shell.notificationClicked with tag.
-        public void Notify(string title, string body, string tag = "") => app.Window.BeginInvoke((Action)(() =>
+        // A system notification (a tray balloon) with icon none, info, warning or error. Clicking it sends
+        // shell.notificationClicked with tag, and opens the window unless open is false.
+        public void Notify(string title, string body, string tag = "", string icon = "none", bool open = true)
         {
-            if (app.Tray != null) app.Tray.Notify(title, body, tag ?? "");
-            else app.Log.Write("notify without a tray (shell.tray.enabled is false): " + title);
-        }));
+            var kind = icon ?? "none";
+            if (!KitTray.IsBalloonIcon(kind)) throw new KitError("bad_request", "icon is none, info, warning or error: " + icon);
+            app.Window.BeginInvoke((Action)(() =>
+            {
+                if (app.Tray != null) app.Tray.Notify(title, body, tag ?? "", kind, open);
+                else app.Log.Write("notify without a tray (shell.tray.enabled is false): " + title);
+            }));
+        }
+
+        // The tray icon's hover text, plain text; null or empty: shell.tray.tooltip in the language of the moment again.
+        // Text longer than the system shows is cut (127 characters, 63 where the framework takes no more). From any
+        // thread, also before the window exists.
+        public void SetTrayTooltip(string text)
+        {
+            if (!TrayEnabled("tooltip")) return;
+            app.TrayTooltip = string.IsNullOrEmpty(text) ? null : text;
+            OnTray();
+        }
+
+        // The tray icon: a .ico file, absolute or relative to Root; null or empty: shell.icon again. A file that does not
+        // load is logged and the icon stays. Threads as SetTrayTooltip.
+        public void SetTrayIcon(string path)
+        {
+            if (!TrayEnabled("icon")) return;
+            app.TrayIconRequest = Tuple.Create(string.IsNullOrEmpty(path) ? null : path);
+            OnTray();
+        }
+
+        bool TrayEnabled(string what)
+        {
+            if (app.Config.Bool("shell.tray.enabled")) return true;
+            app.Log?.Write("tray " + what + " not set: shell.tray.enabled is false");
+            return false;
+        }
+
+        // Without a window handle yet the tray picks the values up when the handle is made (KitWindow.OnHandleCreated).
+        void OnTray()
+        {
+            var window = app.Window;
+            if (window == null || window.IsDisposed || !window.IsHandleCreated) return;
+            if (!window.InvokeRequired) { app.Tray?.Refresh(); return; }
+            try { window.BeginInvoke((Action)(() => app.Tray?.Refresh())); }
+            catch (InvalidOperationException) { }   // the window is closing
+        }
+
         public void Quit() => app.Window.BeginInvoke((Action)(() => app.Window.Quit("product")));
 
         // Opens an address and lets its origin call the host (a local back end, for example).
@@ -325,7 +381,8 @@ namespace AppBase.Kit
         // Changes settings as the page's settings.set does: checked against the declarations, applied (scale, language,
         // theme, autostart) and announced with settings.changed. A value that does not fit throws KitError. From another
         // thread it waits until the window's thread has applied it. Before the window exists (OnAutostart) the language
-        // and the Run entry are applied here; scale and theme are read when the window is built.
+        // and the Run entry are applied here; scale and theme are read when the window is built; OnSettingsChanged runs
+        // on the calling thread.
         public void SetSettings(KitJsonObject values)
         {
             var window = app.Window;
@@ -336,6 +393,7 @@ namespace AppBase.Kit
                 catch (KitSettingsException e) { throw new KitError(e.Key != null ? "bad_request" : "unavailable", e.Message); }
                 if (changed.Contains("general.language")) app.LoadStrings();
                 if (changed.Contains("general.autostart")) KitAutostart.Sync(app);
+                if (changed.Count > 0) app.Product.OnSettingsChanged(this, new List<string>(changed).AsReadOnly());
             }
             else if (window.InvokeRequired) window.Invoke((Action)(() => window.ChangeSettings(values)));
             else window.ChangeSettings(values);

@@ -35,6 +35,7 @@ namespace AppBase.Kit
         public const string UpdateListFile = "update.json";
         public const string OffscreenDownloadsFolder = "downloads";
         public const string UpdatePlatform = "windows-x64";
+        public static readonly string[] UpdateKeys = new[] { "MIIBojANBgkqhkiG9w0BAQEFAAOCAY8AMIIBigKCAYEAmoMXc7JC7X7Gzcu79/I2sFeESNJ/ZXD/6Fu81SEYzrD4unTpHBtmDuucs7Q2eWVkmlBbTgGfEXiXZrEn80T+/kM80T8evMMXEDbQDA/tS3F/u1W9QHABr7CHYkajH5YUgs47ZXph/4bIqEVytkK3t3TTlsDtEk11LXBpnX0z94IijZtAksIzp7rSQosNUX52tKX1G2jjH2JDBnR2qDhfYVT1+/1W3Hf3TSW1MRsPnC6jrlGgP6cSAymPkdE8lZke0mqZU49oPwdOiNUZmLZ3orvMbok0ZIHo+GxfB3/98vG8rjR1lNwcJAEXPSHH/27t0toEPGMxzjNYfB1kzKG10WSbqEfNVG1qeDKUw3NpD2wyXaej6pBYfNS9yTRsZkSh1laRlCdrip/miPd++3UPR7QRUzUwaRTZtNMvyt92js688wXDHPXf1AwkdiyUgRqGqzbM95JToN9PpcDB/N0iHW5oy1Hx7SntKXO4SyjpeKVSOf2bzZ6frZLtJKIzOk2vAgMBAAE=" };
         public const int MediaChunkBytes = 4194304;
         public const int ShutdownExitMs = 3000;
         public const string TextWebViewMissing = "kit.webview_missing";
@@ -173,7 +174,9 @@ namespace AppBase.Kit
       ""params"": {
         ""title"": { ""type"": ""string"", ""required"": true },
         ""body"": { ""type"": ""string"" },
-        ""tag"": { ""type"": ""string"" }
+        ""tag"": { ""type"": ""string"" },
+        ""icon"": { ""type"": ""string"", ""enum"": [""none"", ""info"", ""warning"", ""error""], ""summary"": ""The notification's icon; none when left out"" },
+        ""open"": { ""type"": ""boolean"", ""summary"": ""A click on the notification opens the window; true when left out, false only sends shell.notificationClicked"" }
       },
       ""result"": {},
       ""errors"": [""unavailable""],

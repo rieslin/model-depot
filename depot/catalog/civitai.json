@@ -1,5 +1,5 @@
 {
-  "_about": "civitai's names. type_by_model: civitai model type (lower case) -> the ComfyUI type its files go to. type_by_file: civitai file type (lower case) -> the type that part goes to, whatever the page. model_types_by_kind: the civitai model types that fit each kind of file. model_file_types: civitai file types that are the model itself. version_precision_pattern, version_noise_words: how version names write a precision or format, and words that tell nothing about a version's line (updates).",
+  "_about": "civitai's names. type_by_model: civitai model type (lower case) -> the ComfyUI type its files go to. type_by_file: civitai file type (lower case) -> the type that part goes to, whatever the page. model_types_by_kind: the civitai model types that fit each kind of file. model_file_types: civitai file types that are the model itself. version_precision_pattern, version_noise_words: how version names write a precision or format, and words that tell nothing about a version's line (updates). version_unit_pattern: a number with a unit (4step, 768p, 14B), part of a version's line, never its version number.",
   "type_by_model": {
     "checkpoint": "checkpoints",
     "lora": "loras",
@@ -53,6 +53,7 @@
     "pruned model"
   ],
   "version_precision_pattern": "(?<![a-z0-9])(bf16|fp16|fp32|fp8|int8|int4|nvfp4|q[2-8](?:_k(?:_[sm])?)?|gguf)(?![a-z0-9])",
+  "version_unit_pattern": "(?<![a-z0-9.])\\d+(?:steps?|px?|b)(?![a-z0-9])",
   "version_noise_words": [
     "and",
     "bf16",
@@ -73,6 +74,8 @@
     "new",
     "nvfp4",
     "pruned",
+    "scaled",
+    "scd",
     "ver",
     "version"
   ]

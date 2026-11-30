@@ -117,6 +117,7 @@ namespace AppBase.Kit
             if (!resizable && WindowState == FormWindowState.Normal) Size = FixedSize(dpi);       // a remembered size does not apply
             if (offscreen) Location = new Point(SystemInformation.VirtualScreen.Right + KitData.OffscreenGapPx, SystemInformation.VirtualScreen.Top);
             ApplyChrome();
+            app.Tray?.Refresh();        // hover text or icon product code set from another thread before the handle existed
             if (initStarted) return;    // the handle can be made again; the browser is set up once
             initStarted = true;
             BeginInvoke((Action)(async () => await InitAsync()));
@@ -542,6 +543,7 @@ namespace AppBase.Kit
             if (changed.Contains("general.autostart")) KitAutostart.Sync(app);
             if (changed.Contains("appearance.theme") || changed.Contains("general.language")) _ = RegisterInitScript();
             app.Bridge.Emit("settings.changed", new KitJsonObject { ["settings"] = app.Settings.All(), ["changed"] = new List<object>(changed) });
+            app.Product.OnSettingsChanged(app.Context, new List<string>(changed).AsReadOnly());
         }
 
         // ---- the browser --------------------------------------------------------------------------------------------

@@ -65,7 +65,7 @@ namespace AppBase.Kit
                     return Done(new KitJsonObject { ["url"] = window.Media.Register(Path.GetFullPath(media)) });
                 case "shell.notify":
                     if (app.Tray == null) throw new KitError("unavailable", "notifications need shell.tray.enabled");
-                    app.Tray.Notify((string)p["title"], Text(p, "body"), Text(p, "tag") ?? "");
+                    app.Tray.Notify((string)p["title"], Text(p, "body"), Text(p, "tag") ?? "", Text(p, "icon") ?? "none", OpensWindow(p));
                     return Done(new KitJsonObject());
                 case "update.check": return Updates(app).CheckAsync();
                 case "update.download": return Updates(app).Download();
@@ -88,6 +88,8 @@ namespace AppBase.Kit
         }
 
         static string Text(KitJsonObject p, string name) => p.TryGetValue(name, out var v) ? v as string : null;
+
+        static bool OpensWindow(KitJsonObject p) => !(p.TryGetValue("open", out var v) && v is bool open && !open);
 
         // Where a dialog opens: the dialog looks the folder up, so a network share or device path the page names itself is
         // left out (the owner, 2026-11-27) unless it is already allowed.

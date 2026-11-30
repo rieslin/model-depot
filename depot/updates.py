@@ -5,7 +5,8 @@ editions, and the same version in other precisions (BF16, FP8, INT8). Some put d
 per character and base model). So a version counts as newer only when it has the same base model, is of the same line
 (the same edition mark, and the same naming words apart from numbers and precision) and has a higher version number
 and a later date. Versions of the same number and line are the same version in another precision: offered together as
-its files. Every other version published after the one here and not here is a new entry of the page, not a new version.
+its files. Every other version published after the one here and not here is a new entry of the page, not a new version;
+those made for another base model are listed apart.
 """
 import functools
 import re
@@ -40,21 +41,41 @@ def _precision_re():
     return _compiled(catalog.load("civitai")["version_precision_pattern"])
 
 
+def _unit_re():
+    """A number with a unit (civitai's version_unit_pattern): 4step, 768p, 14b."""
+    return _compiled(catalog.load("civitai")["version_unit_pattern"])
+
+
+# a number run onto a name, for versions numbered no other way: ZIT2603, GoblinLairV1 (not Krea2, preview2)
+_CODE = re.compile(r"(?<![a-z0-9.])([a-z]{2,}?)(?:v(\d+)|(\d{3,}))(?![a-z0-9.])")
+
+
 def parse(name):
     """(number as a tuple of ints or None, special edition, the line's naming words)."""
     text = _EMOJI.sub(" ", str(name or "").lower())
     text = re.sub(r"[^a-z0-9.぀-ヿ一-鿿]+", " ", text)
+    units = set(_unit_re().findall(text))       # lightx2v_4step_v1.2: the steps name the line, v1.2 is the number
+    text = _unit_re().sub(" ", text)
     m = _NUMBER.search(text)
     number = None
     if m:
         number = tuple(int(x) for x in m.group(1).split(".") if x)
         if m.group(2):
             number = number + (0,) * (3 - len(number)) + (int(m.group(2)),)    # V6R1: after V6 and V6.0.0
+        rest = _NUMBER.sub(" ", text)
+    else:
+        code = _CODE.search(text)
+        if code:
+            number = (int(code.group(2) or code.group(3)),)
+            text = text[:code.start()] + code.group(1) + text[code.end():]
+        rest = text
     special = bool(m and m.group(3))
-    rest = _NUMBER.sub(" ", text)
     ignored = _ignored_words()
-    words = {w for w in rest.split() if re.fullmatch(r"[a-z]{2,}", w) and w not in ignored}
-    return number, special, frozenset(words)
+    # naming words, with digits inside (FL2VA, REF2VA, i2v); digits at the end (Vol2) only in a name without a number,
+    # where they tell preview1 from preview2
+    word = r"[a-z][a-z0-9]*[a-z]" if number is not None else r"[a-z][a-z0-9]*[a-z0-9]"
+    words = {w for w in rest.split() if re.fullmatch(word, w) and w not in ignored and not _precision_re().search(w)}
+    return number, special, frozenset(words | units)
 
 
 def precision(name):
@@ -64,7 +85,7 @@ def precision(name):
 
 def short_label(name):
     """A version's number as a card shows it: "V7", "V8SE", "V1.1"; None when the name has no number."""
-    m = _NUMBER.search(_EMOJI.sub(" ", str(name or "")))
+    m = _NUMBER.search(_unit_re().sub(" ", _EMOJI.sub(" ", str(name or ""))))
     if not m:
         return None
     return "V" + m.group(1) + ("R" + m.group(2) if m.group(2) else "") + ("SE" if m.group(3) else "")
@@ -76,7 +97,13 @@ def _date(v):
 
 def _same_line(a, b):
     (n1, se1, w1), (n2, se2, w2) = a, b
-    return n1 is not None and n2 is not None and se1 == se2 and (w1 <= w2 or w2 <= w1)
+    if se1 != se2:
+        return False
+    if n1 is None and n2 is None:
+        # unnumbered: only the same name in another precision ("XHS Edition" and "... INT8"; not "NTR Blowjob" and
+        # "NTR Cowgirl +Blowjob")
+        return w1 == w2
+    return n1 is not None and n2 is not None and (w1 <= w2 or w2 <= w1)
 
 
 def compare(versions, mine_id, here_ids, ignored=()):
@@ -84,8 +111,8 @@ def compare(versions, mine_id, here_ids, ignored=()):
 
     versions: the page's modelVersions. here_ids: version ids that are in the library. ignored: version ids the user
     chose to ignore. Returns {"newer": [version, ...] the newest newer version and its other precisions, newest number
-    first, "entries": [version, ...] other versions published later and not here, newest first, "variants": [version]
-    the version here in other precisions} or None when `mine_id` is not on the page."""
+    first, "entries": [version, ...] other versions of the same base model published later and not here, newest first,
+    "other_bases": [version, ...] the same for other base models (listed apart, not counted), "variants": [version] the version here in other precisions} or None when `mine_id` is not on the page."""
     by_id = {v.get("id"): v for v in versions if isinstance(v, dict)}
     mine = by_id.get(mine_id)
     if mine is None:
@@ -107,7 +134,8 @@ def compare(versions, mine_id, here_ids, ignored=()):
     newest = max(groups) if groups else None
     newer = sorted(groups[newest], key=_date) if newest else []
     entries.sort(key=_date, reverse=True)
-    return {"newer": newer, "entries": entries, "variants": variants}
+    return {"newer": newer, "entries": [v for v in entries if v.get("baseModel") == base],
+            "other_bases": [v for v in entries if v.get("baseModel") != base], "variants": variants}
 
 
 def default_file(newer, mine_name):

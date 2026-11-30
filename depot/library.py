@@ -1610,22 +1610,26 @@ class Library:
                      "versions": [item(v) for v in u["newer"]],
                      "default": updates.default_file(u["newer"], row["version_name"]),
                      "ids": [v.get("id") for v in u["newer"]], "description": lead.get("description")}
-        # a new entry in several precisions is one entry
-        grouped = []
-        for v in [] if u["muted"] else u["entries"]:
-            key = (v.get("baseModel"), updates.parse(v.get("name")))
-            same = next((g for g in grouped if g["key"] == key), None)
-            if same is None:
-                grouped.append({"key": key, "lead": v, "more": []})
-            else:
-                same["more"].append(v)
-        entries = []
-        for g in grouped:
-            lead = min([g["lead"]] + g["more"], key=lambda v: len(updates.precision(v.get("name"))))
-            others = [p for v in [g["lead"]] + g["more"] if v is not lead for p in updates.precision(v.get("name"))]
-            entries.append(dict(item(lead), also=sorted(set(o.upper() for o in others))))
+        def listed(found):
+            # a new entry in several precisions is one entry
+            grouped = []
+            for v in [] if u["muted"] else found:
+                key = (v.get("baseModel"), updates.parse(v.get("name")))
+                same = next((g for g in grouped if g["key"] == key), None)
+                if same is None:
+                    grouped.append({"key": key, "lead": v, "more": []})
+                else:
+                    same["more"].append(v)
+            out = []
+            for g in grouped:
+                lead = min([g["lead"]] + g["more"], key=lambda v: len(updates.precision(v.get("name"))))
+                others = [p for v in [g["lead"]] + g["more"] if v is not lead for p in updates.precision(v.get("name"))]
+                out.append(dict(item(lead), also=sorted(set(o.upper() for o in others))))
+            return out
+
+        entries, other_bases = listed(u["entries"]), listed(u["other_bases"])
         return {"checked_at": u["checked_at"], "muted": u["muted"], "newer": newer, "entries": entries[:12],
-                "entries_total": len(entries)}
+                "entries_total": len(entries), "other_bases": other_bases[:12], "other_bases_total": len(other_bases)}
 
     def set_update_prefs(self, sha, muted=None, ignore=None):
         """The user's word on a file's new versions: stop checking it (`muted`), or leave these versions be (`ignore`,

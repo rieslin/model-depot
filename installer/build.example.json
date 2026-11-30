@@ -10,6 +10,7 @@
     "proxy": "",
     "publish": {
         "bucket": "the update store's R2 bucket",
-        "keys": "X:\\path\\to\\secrets\\cloudflare.env (R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_ENDPOINT)"
+        "keys": "X:\\path\\to\\secrets\\cloudflare.env (R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_ENDPOINT)",
+        "signing_key": "X:\\path\\to\\secrets\\update-signing\\update-signing.key (the manifest's signing key, app-base 04 section 2.1)"
     }
 }

@@ -17,8 +17,9 @@ using System.Threading.Tasks;
 
 namespace AppBase.Kit
 {
-    // Updates through the app's installer (04 sections 2, 4 and 6): read the manifest, download into <data>/updates, check
-    // every file's size and sha256, and start the installer once the app has quit. The installer waits for the app to end,
+    // Updates through the app's installer (04 sections 2, 4 and 6): read the manifest and check its signature (KitSignature),
+    // download into <data>/updates, check every file's size and sha256, and start the installer once the app has quit, after
+    // checking the files once more. The installer waits for the app to end,
     // installs silently and, when asked to, opens the app again. Either the whole package (kind full, install installer),
     // or, when shell.update.parts_file names the installed-parts record, the parts whose part_version differs from it plus
     // the installer entry (kind part, install installer), listed for the installer in update.json. update.mode (a
@@ -37,6 +38,7 @@ namespace AppBase.Kit
         string ready;               // the verified installer
         List<string> readyFiles;    // every verified file the installer needs, the installer first
         KitJsonObject readyParts;   // part -> part_version of the parts in readyFiles; null for a whole package
+        List<Expected> readyChecks; // size and sha256 of each of readyFiles, checked again right before the installer starts
         bool busy, automatic, reopen;
         System.Windows.Forms.Timer timer;
 
@@ -48,6 +50,12 @@ namespace AppBase.Kit
             public string Version;
             public readonly List<KitJsonObject> Files = new List<KitJsonObject>();
             public KitJsonObject Parts;     // parts mode: part -> part_version of the parts fetched
+        }
+
+        sealed class Expected
+        {
+            public string Path, Sha256;
+            public long Size;
         }
 
         KitUpdate(KitApp app)
@@ -207,6 +215,7 @@ namespace AppBase.Kit
             ready = null;
             readyFiles = null;
             readyParts = null;
+            readyChecks = null;
             var p = plan;
             var target = p.Version;
             var folder = Folder;
@@ -238,10 +247,18 @@ namespace AppBase.Kit
                 }
                 fetching = "";
                 var files = new List<string>(paths);
-                if (p.Parts != null) files.Add(WriteList(p, paths));
+                var checks = new List<Expected>();
+                for (int i = 0; i < paths.Count; i++) checks.Add(new Expected { Path = paths[i], Size = (long)p.Files[i]["size"], Sha256 = (string)p.Files[i]["sha256"] });
+                if (p.Parts != null)
+                {
+                    var list = WriteList(p, paths);
+                    files.Add(list);
+                    checks.Add(new Expected { Path = list, Size = new FileInfo(list).Length, Sha256 = await Task.Run(() => Hash(list)) });
+                }
                 ready = paths[0];
                 readyFiles = files;
                 readyParts = p.Parts;
+                readyChecks = checks;
                 Set("ready", target, "");
             }
             catch (Exception e) when (e is UpdateFailure || e is IOException || e is UnauthorizedAccessException || e is HttpRequestException)
@@ -299,6 +316,12 @@ namespace AppBase.Kit
         // in the arguments is the folder that holds the downloaded files.
         public void Launch()
         {
+            var changed = Changed();
+            if (changed != null)
+            {
+                app.Log.Write("update: the installer was not started: " + changed);    // the next start reports install
+                return;
+            }
             var args = app.Config.Str(reopen ? "shell.update.installer_args" : "shell.update.installer_args_on_quit").Replace("{folder}", Path.GetDirectoryName(ready));
             try
             {
@@ -311,20 +334,33 @@ namespace AppBase.Kit
             }
         }
 
+        // Null when every file handed to the installer still has the size and sha256 it was verified with, else what differs.
+        string Changed()
+        {
+            if (readyChecks == null) return "nothing was verified";
+            foreach (var e in readyChecks)
+                try
+                {
+                    if (!File.Exists(e.Path)) return e.Path + " is gone";
+                    if (new FileInfo(e.Path).Length != e.Size || Hash(e.Path) != e.Sha256) return e.Path + " changed after it was verified";
+                }
+                catch (Exception x) when (x is IOException || x is UnauthorizedAccessException) { return e.Path + " cannot be read: " + x.Message; }
+            return null;
+        }
+
         // ---- the manifest (04 section 2) ------------------------------------------------------------------------------
         // What to fetch for the newest version when it is newer than this program, or, with an installed-parts record, for
         // this version when a part is behind the record; else null.
         async Task<Plan> ReadManifest()
         {
+            string source = null;
+            var bytes = await Body(await Open(Urls(app.Config.Arr("shell.update.manifests")), true, url => source = url), "the manifest");
+            // the signature comes from the source that answered and covers the bytes exactly as received
+            var problem = KitSignature.Check(bytes, await Signature(source + KitSignature.Suffix));
+            if (problem != null) throw new UpdateFailure("verify", "manifest signature: " + problem);
             KitJsonObject m;
-            using (var response = await Open(Urls(app.Config.Arr("shell.update.manifests")), true))
-            {
-                var read = response.Content.ReadAsByteArrayAsync();
-                if (await Task.WhenAny(read, Task.Delay(timeoutMs)) != read) throw new UpdateFailure("network", "the manifest did not arrive within " + timeoutMs + " ms");
-                try { m = KitJson.ParseObject(KitJson.DecodeFile(await read)); }
-                catch (Exception e) when (e is HttpRequestException || e is IOException) { throw new UpdateFailure("network", e.Message); }
-                catch (Exception e) when (e is FormatException || e is ArgumentException) { throw new UpdateFailure("manifest", e.Message); }
-            }
+            try { m = KitJson.ParseObject(KitJson.DecodeFile(bytes)); }
+            catch (Exception e) when (e is FormatException || e is ArgumentException) { throw new UpdateFailure("manifest", e.Message); }
             var v = m.TryGetValue("version", out var vv) ? vv as string : null;
             if (!(m.TryGetValue("contract", out var c) && c is long cl && cl == 1)) throw new UpdateFailure("manifest", "contract is not 1");
             if (!(m.TryGetValue("channel", out var ch) && ch as string == app.Config.Str("shell.update.channel"))) throw new UpdateFailure("manifest", "another channel: " + ch);
@@ -402,6 +438,27 @@ namespace AppBase.Kit
             return null;
         }
 
+        // The whole body of a small file, within the time limit.
+        async Task<byte[]> Body(HttpResponseMessage response, string what)
+        {
+            using (response)
+            {
+                var read = response.Content.ReadAsByteArrayAsync();
+                if (await Task.WhenAny(read, Task.Delay(timeoutMs)) != read) throw new UpdateFailure("network", what + " did not arrive within " + timeoutMs + " ms");
+                try { return await read; }
+                catch (Exception e) when (e is HttpRequestException || e is IOException) { throw new UpdateFailure("network", e.Message); }
+            }
+        }
+
+        // The manifest's signature file. A source that answers without it fails the check as verify, not manifest.
+        async Task<byte[]> Signature(string url)
+        {
+            HttpResponseMessage response;
+            try { response = await Open(new List<string> { url }, true); }
+            catch (UpdateFailure f) when (f.Code == "manifest") { throw new UpdateFailure("verify", "manifest signature: none at " + url + " (" + f.Message + ")"); }
+            return await Body(response, "the manifest signature");
+        }
+
         // A copy of a package entry with what a download needs, or null when something is missing.
         static KitJsonObject Entry(KitJsonObject p, string v)
         {
@@ -427,16 +484,20 @@ namespace AppBase.Kit
 
         // Every source at once; the first good answer is used (04 section 2, the ViEW way). The time limit covers the
         // wait for an answer; the body then has the same limit between reads.
-        async Task<HttpResponseMessage> Open(List<string> urls, bool manifest)
+        // chosen: told the configured address of the source used.
+        async Task<HttpResponseMessage> Open(List<string> urls, bool manifest, Action<string> chosen = null)
         {
             // one token per request: cancelling the others must not touch the body of the one that answered
             var pending = new Dictionary<Task<HttpResponseMessage>, CancellationTokenSource>();
+            var addresses = new Dictionary<Task<HttpResponseMessage>, string>();
             foreach (var url in urls)
             {
                 var request = new HttpRequestMessage(HttpMethod.Get, url);
                 if (manifest) request.Headers.CacheControl = new System.Net.Http.Headers.CacheControlHeaderValue { NoCache = true };
                 var cts = new CancellationTokenSource(timeoutMs);
-                pending[http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cts.Token)] = cts;
+                var sent = http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cts.Token);
+                pending[sent] = cts;
+                addresses[sent] = url;
             }
             var last = "no address";
             var answered = false;       // a source answered with an HTTP error: the manifest is not there (04 section 4.1)
@@ -452,6 +513,7 @@ namespace AppBase.Kit
                         other.Value.Cancel();
                         _ = other.Key.ContinueWith(t => t.Result.Dispose(), TaskContinuationOptions.OnlyOnRanToCompletion);
                     }
+                    chosen?.Invoke(addresses[done]);
                     return done.Result;
                 }
                 last = done.Status == TaskStatus.RanToCompletion ? "HTTP " + (int)done.Result.StatusCode : done.Exception?.GetBaseException().Message ?? "no answer within " + timeoutMs + " ms";

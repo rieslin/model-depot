@@ -11,11 +11,14 @@ where this computer has it and the project is connected to it); the setup and ea
 the manifest published so far, if any, is of an older version, and a part it lists under the same part_version is the
 same file. A part published before is not uploaded again; a file of the same name already in the store is used only
 when it is the same file (an earlier run that stopped before the manifest), else the run stops: a published name is
-never overwritten. Then the files go up one by one, each read back from its public address and checked for size and
-sha256, and the manifest goes last (Cache-Control: no-store) and is read back.
+never overwritten. The manifest is signed (app-base 04 section 2.1: tools\\kit\\sign_manifest.py writes latest.json.sig
+over its exact bytes and checks it against the keys the kernel trusts). Then the files go up one by one, each read back
+from its public address and checked for size and sha256; the signature and then the manifest go last (Cache-Control:
+no-store), and both are read back and the signature checked again.
 
-The store is "publish" in build.local.json: the bucket and the key file (an .env with R2_ACCESS_KEY_ID,
-R2_SECRET_ACCESS_KEY, R2_ENDPOINT). Requests go straight to the store, never through a system proxy.
+The store is "publish" in build.local.json: the bucket, the key file (an .env with R2_ACCESS_KEY_ID,
+R2_SECRET_ACCESS_KEY, R2_ENDPOINT) and "signing_key", the private key's path (or the environment variable
+APPBASE_UPDATE_SIGNING_KEY). Requests go straight to the store, never through a system proxy.
 """
 import argparse
 import datetime
@@ -27,6 +30,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -34,6 +38,7 @@ import urllib.request
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(HERE)
 OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+SIGNER = os.path.join(REPO, "tools", "kit", "sign_manifest.py")     # the kit's tool (kit.lock.json)
 INSTALLER_PART = "setup"            # the installer entry's part name (build.py)
 SINGLE_PUT_LIMIT = 5 * 1000 ** 3    # the store takes one request up to about 5 GB; larger files would need multipart
 CHUNK = 1 << 20
@@ -237,6 +242,17 @@ def text_check():
     print("text check: passed")
 
 
+def sign_tool(*args, key=None):
+    """Run the kit's signing tool; Refused unless it ends with 0. Key material never passes through here."""
+    env = dict(os.environ)
+    if key:
+        env["APPBASE_UPDATE_SIGNING_KEY"] = key
+    run = subprocess.run([sys.executable, SIGNER] + list(args), capture_output=True, text=True, env=env,
+                         creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    if run.returncode != 0:
+        raise Refused("the manifest signature: %s" % (run.stdout + run.stderr).strip())
+
+
 # ---- the run ------------------------------------------------------------------------------------------------------------
 def main(argv=None):
     parser = argparse.ArgumentParser(description="Publish the update in parts")
@@ -296,7 +312,18 @@ def main(argv=None):
         todo.append((e, key))
         print("upload   %s (%.1f MB)" % (e["file"], e["size"] / 1e6))
     body = (json.dumps(local, ensure_ascii=False, indent=1) + "\n").encode("utf-8")
-    print("manifest %s, last, Cache-Control no-store" % manifest_url)
+    # the signature is over the very bytes that go up
+    manifest_path = os.path.join(folder, "latest.json")
+    with open(manifest_path, "wb") as f:
+        f.write(body)
+    key = publish.get("signing_key") or os.environ.get("APPBASE_UPDATE_SIGNING_KEY")
+    if not key:
+        raise Refused('build.local.json: "publish" needs "signing_key" (see build.example.json)')
+    sign_tool(manifest_path, key=key)
+    with open(manifest_path + ".sig", "rb") as f:
+        signature = f.read()
+    print("signed   latest.json.sig, checked against the kernel's keys")
+    print("manifest %s.sig, then %s, last, Cache-Control no-store" % (manifest_url, manifest_url))
     if args.dry_run:
         print("dry run: nothing uploaded")
         return 0
@@ -309,13 +336,25 @@ def main(argv=None):
             raise Refused("%s read back as %d bytes with another sha256; the manifest is not uploaded" % (e["file"], size))
         print("done     %s, read back and checked" % e["file"])
 
+    store.put_bytes("%s/latest.json.sig" % prefix, signature, "application/json; charset=utf-8", "no-store")
     store.put_bytes("%s/latest.json" % prefix, body, "application/json; charset=utf-8", "no-store")
     back, headers = fetch_json(manifest_url)
     if back != local:
         raise Refused("the manifest read back from %s differs" % manifest_url)
     if "no-store" not in headers.get("cache-control", ""):
         raise Refused("the manifest is served with Cache-Control %r, not no-store" % headers.get("cache-control"))
-    print("manifest read back: same content, Cache-Control %s" % headers.get("cache-control"))
+    # what an installed program will fetch: both files as served, the signature checked over them
+    check = tempfile.mkdtemp()
+    try:
+        for name in ("latest.json", "latest.json.sig"):
+            with OPENER.open(urllib.request.Request(base + "/" + name, headers={
+                    "Cache-Control": "no-cache", "User-Agent": "model-depot-publish"}), timeout=60) as r, \
+                    open(os.path.join(check, name), "wb") as f:
+                f.write(r.read())
+        sign_tool("--verify", os.path.join(check, "latest.json"))
+    finally:
+        shutil.rmtree(check, ignore_errors=True)
+    print("manifest read back: same content, Cache-Control %s; signature read back and checked" % headers.get("cache-control"))
     return 0
 
 
