@@ -1,4 +1,5 @@
-// About Model Depot: the version, what the program does, its license, and the copyright line. Opened from the top bar.
+// About Model Depot, as standard ones are: the icon, the name, the version, the copyright and the license. Opened from
+// the top bar.
 import { h, fill } from './dom.js';
 import { t } from './i18n.js';
 import { icon } from './ui.js';
@@ -18,13 +19,10 @@ export function openAbout(state) {
     h('button', { class: 'icon-btn about-close', type: 'button', title: t('about.close'), 'aria-label': t('about.close'),
       onclick: () => dialog.close() }, icon('i-x')),
     h('div', { class: 'about-body' },
+      h('img', { class: 'about-icon', src: '/web/icon.svg', alt: '' }),
       h('h2', { id: 'about-title', class: 'wordmark' }, 'MODEL DEP', h('span', { class: 'o' }, 'O'), 'T'),
-      h('p', { class: 'about-version' }, /[㐀-鿿]/.test(t('about.version')) ? h('span', { class: 'cjk' }, t('about.version')) : t('about.version'),
-        ' ' + version),
-      h('p', null, t('about.overview_1')),
-      h('p', null, t('about.overview_2')),
-      h('p', { class: 'about-license' }, h('span', null, t('about.license')),
-        h('a', { href: s.license_url, target: '_blank', rel: 'noopener noreferrer' }, t('about.license_name')))),
-    h('p', { class: 'about-foot' }, s.copyright || ''));
+      h('p', null, t('about.version') + ' ' + version),
+      h('p', null, s.copyright || ''),
+      h('p', null, h('a', { href: s.license_url, target: '_blank', rel: 'noopener noreferrer' }, t('about.license_name')))));
   dialog.showModal();
 }

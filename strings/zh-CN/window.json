@@ -20,7 +20,7 @@
   "loader.win_close": "关闭",
   "tray.open": "打开 Model Depot",
   "tray.exit": "退出",
-  "tray.hint": "Model Depot 仍在后台运行。单击通知区域图标可重新打开窗口，或通过右键菜单退出。",
+  "tray.hint": "Model Depot 仍在通知区域运行。",
   "exit.title": "退出 Model Depot",
   "exit.body": "后台程序将一并停止。进行中的下载将暂停，下次启动后继续。",
   "exit.ok": "退出",

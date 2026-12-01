@@ -1089,29 +1089,28 @@ export class Dossier {
     const card = d.card || {};
     if (!card.kind) return null;            // VAEs, upscalers and the like have no card
     const v = card.values || {};
-    const src = card.sources || {};
-    const tag = (source) => (source ? h('span', { class: 'src' }, t(SOURCE_LABEL[source])) : null);
-    const cell = (field, value, source, wide) => h('div', { class: wide ? 'wide' : null },
-      h('dt', null, t(CARD_LABEL[field])), h('dd', { title: String(value) }, String(value)), tag(source));
+    // each value on its name's line, without where it was taken from (the user's choice of the drafts)
+    const cell = (field, value, wide) => h('div', { class: wide ? 'wide' : null },
+      h('dt', null, t(CARD_LABEL[field])), h('dd', { title: String(value) }, String(value)));
     const cells = [];
     if (card.kind === 'checkpoint') {
       for (const field of ['sampler', 'scheduler', 'steps', 'cfg', 'clip_skip']) {
-        if (v[field] !== undefined) cells.push(cell(field, v[field], src[field]));
+        if (v[field] !== undefined) cells.push(cell(field, v[field]));
       }
-      if (v.width && v.height) cells.push(cell('size', v.width + ' × ' + v.height, src.width));
+      if (v.width && v.height) cells.push(cell('size', v.width + ' × ' + v.height));
     } else if (card.kind === 'lora') {
-      if (v.weight !== undefined) cells.push(cell('weight', v.weight, src.weight));
+      if (v.weight !== undefined) cells.push(cell('weight', v.weight));
       if (v.weight_min !== undefined && v.weight_max !== undefined) {
-        cells.push(cell('weight_range', v.weight_min + ' ~ ' + v.weight_max, src.weight_min));
+        cells.push(cell('weight_range', v.weight_min + ' ~ ' + v.weight_max));
       }
-      if (v.base_models && v.base_models.length) cells.push(cell('base_models', v.base_models.join(' / '), src.base_models, true));
+      if (v.base_models && v.base_models.length) cells.push(cell('base_models', v.base_models.join(' / '), true));
     } else if (card.kind === 'embedding') {
-      if (v.use) cells.push(cell('use', t(v.use === 'negative' ? 'dos.cf_use_negative' : 'dos.cf_use_positive'), src.use));
-      if (v.trigger) cells.push(cell('trigger', v.trigger, src.trigger));
+      if (v.use) cells.push(cell('use', t(v.use === 'negative' ? 'dos.cf_use_negative' : 'dos.cf_use_positive')));
+      if (v.trigger) cells.push(cell('trigger', v.trigger));
     }
     const texts = ['prompt_prefix', 'negative_prefix'].filter((field) => v[field]).map((field) =>
       h('div', { class: 'card-text' },
-        h('div', { class: 'card-text-head' }, h('span', { class: 'label' }, t(CARD_LABEL[field])), tag(src[field]),
+        h('div', { class: 'card-text-head' }, h('span', { class: 'label' }, t(CARD_LABEL[field])),
           this.copyButton(v[field])),
         h('p', { class: 'prompt' }, v[field])));
     // A model civitai does not know, with nothing on its card yet: the first fields to fill, shown empty.
@@ -1191,7 +1190,6 @@ export class Dossier {
           h('span', { class: 'box' }), h('span', { class: 'plate' }, familyCode(d.family)),
           h('span', { class: 'main' }, v.name, h('small', null, day(v.published_at))),
           h('span', { class: 'end' }, v.bytes ? formatBytes(v.bytes) : '')))),
-        h('p', { class: 'upd-note' }, t('dos.update_note')),
         h('div', { class: 'upd-actions' },
           h('button', { class: 'btn btn-solid', type: 'button', onclick: () => this.ctx.openLink && this.ctx.openLink(pick.url) },
             icon('i-download'), t('dos.update_download')),

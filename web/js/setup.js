@@ -483,7 +483,6 @@ export function renderSetup(root, ctx) {
     if (!foldersBox) return;
     fill(foldersBox, note(messages.detect), detectionNotes(),
       h('h3', null, t('setup.folders_heading')),
-      h('p', { class: 'dim' }, t('setup.folders_help')),
       folderTable());
   }
 
@@ -556,7 +555,7 @@ export function renderSetup(root, ctx) {
       parts.push(h('p', null, t('setup.reader_running', { idle })),
         h('div', { class: 'actions' }, h('button', { onclick: stopReader }, t('setup.reader_stop_now'))));
     } else {
-      parts.push(h('p', { class: 'good' }, t('setup.reader_ready')), h('p', { class: 'dim' }, t('setup.reader_ready_help', { idle })));
+      parts.push(h('p', { class: 'good' }, t('setup.reader_ready')));
     }
     parts.push(note(messages.install));
     fill(statusNode, parts);
@@ -574,7 +573,7 @@ export function renderSetup(root, ctx) {
     const install = reader.install || {};
     const running = INSTALLING.includes(install.state);
     const model = reader.recommended && reader.models[reader.recommended];
-    const parts = [h('p', { class: 'dim' }, t(reader.install_dir_default ? 'setup.reader_install_help' : 'setup.reader_install_help_custom'))];
+    const parts = [];
     if (running) {
       const total = install.bytes_total;
       const share = total ? Math.floor((install.bytes_done / total) * 100) : null;
@@ -709,7 +708,6 @@ export function renderSetup(root, ctx) {
 
       h('h2', null, t('setup.models')),
       h('h3', null, t('setup.comfy_heading')),
-      h('p', { class: 'dim' }, t('setup.comfy_help')),
       h('div', { class: 'field' }, h('span', null, t('setup.comfy_dir')), comfyInput,
         h('button', { onclick: async () => { const p = await pickPath({ start: form.comfyDir }); if (p) { form.comfyDir = comfyInput.value = p; detect(); } } }, t('common.browse')),
         h('button', { class: 'primary', onclick: detect }, t('setup.read'))),

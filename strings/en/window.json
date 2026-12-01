@@ -20,7 +20,7 @@
   "loader.win_close": "Close",
   "tray.open": "Open Model Depot",
   "tray.exit": "Exit",
-  "tray.hint": "Model Depot is still running in the background. Click its icon in the notification area to open the window again; right-click it to exit.",
+  "tray.hint": "Model Depot is still running in the notification area.",
   "exit.title": "Exit Model Depot",
   "exit.body": "The background program stops as well. Downloads in progress pause and resume at the next start.",
   "exit.ok": "Exit",

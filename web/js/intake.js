@@ -103,6 +103,7 @@ export class IntakeDrawer {
   // ---- the frame -------------------------------------------------------------------------------------------------
   build() {
     this.rows.clear();
+    const hint = t('dl.paste_hint', { sites: andList(serverState().hosts.civitai || []) });
     this.field = h('textarea', { rows: 1, placeholder: t('dl.paste'), 'aria-label': t('dl.paste_label'), spellcheck: false,
       onkeydown: (e) => { if (e.key === 'Enter' && !e.isComposing && !e.shiftKey) { e.preventDefault(); this.read(); } } });
     this.note = h('p', { class: 'paste-note', role: 'status', hidden: true });
@@ -117,8 +118,9 @@ export class IntakeDrawer {
       h('header', { class: 'intake-head' }, this.headName, this.headCount, h('span'),
         h('button', { class: 'intake-close', type: 'button', title: t('dl.close'), 'aria-label': t('dl.close'), onclick: () => this.close() }, icon('i-x')),
         this.headMeta,
-        h('div', { class: 'paste' }, this.field, h('button', { class: 'btn', type: 'button', onclick: () => this.read() }, t('dl.read'))),
-        h('p', { class: 'paste-hint' }, t('dl.paste_hint', { sites: andList(serverState().hosts.civitai || []) })),
+        h('div', { class: 'paste' }, this.field, h('button', { class: 'btn', type: 'button', onclick: () => this.read() }, t('dl.read')),
+          // which links are read: on demand, under a question mark (the user's choice)
+          h('span', { class: 'paste-help', tabindex: 0, role: 'img', title: hint, 'aria-label': hint }, icon('i-help'))),
         this.note),
       h('div', { class: 'intake-body' },
         h('section', { class: 'pending', 'aria-label': t('dl.pending') }, this.pendingLabel, this.recordsEl),
@@ -192,9 +194,8 @@ export class IntakeDrawer {
     if (c.running) parts.push(t('dl.title_meta_running', { n: c.running }));
     if (c.queued) parts.push(t('dl.title_meta_queued', { n: c.queued }));
     if (c.attention) parts.push(t('dl.title_meta_attention', { n: c.attention }));
-    if (!parts.length) parts.push(t('dl.title_meta_empty'));
     fill(this.headMeta, parts.flatMap((p, i) => (i ? ['  ·  ', cjk(p)] : [cjk(p)])),
-      c.done ? h('span', { class: 'done' }, cjk(t('dl.title_meta_done', { n: c.done }))) : null);
+      c.done ? h('span', { class: parts.length ? 'done after' : 'done' }, cjk(t('dl.title_meta_done', { n: c.done }))) : null);
     this.renderButton(c);
   }
 
@@ -394,8 +395,7 @@ export class IntakeDrawer {
       facts.push(main && main.sha256 ? h('li', null, t('dl.hf_check')) : h('li', { class: 'warn' }, t('dl.hf_unchecked')));
       if (!v.comfy_type) facts.push(h('li', { class: 'warn' }, t('dl.type_unknown')));
     } else {
-      facts.push(h('li', { class: p.has_token ? null : 'warn' },
-        t('dl.login_check', { key: t(p.has_token ? 'dl.key_set' : 'dl.key_missing') })));
+      facts.push(h('li', { class: p.has_token ? null : 'warn' }, t(p.has_token ? 'dl.key_set' : 'dl.key_missing')));
     }
     const chosen = this.chosenBytes(rec);
     const blocked = this.blockReason(rec);
@@ -475,11 +475,12 @@ export class IntakeDrawer {
   }
 
   drawFolder(rec, v) {
-    const why = rec.folder ? t(WHY[rec.folder.reason] || 'dl.why_chosen', { n: rec.folder.n, total: rec.folder.total }) : t('dl.no_folder');
+    const why = rec.folder ? t(WHY[rec.folder.reason] || 'dl.why_chosen', { n: rec.folder.n, total: rec.folder.total })
+      : v && v.comfy_type ? t('dl.no_folder') : '';
     const row = h('div', { class: 'folder' + (rec.folder ? '' : ' none') }, icon('i-folder'),
       h('span', { class: 'path', title: rec.folder ? rec.folder.path : '' }, rec.folder ? folderLabel(rec.folder) : t('dl.pick_title')),
       h('button', { type: 'button', 'aria-expanded': String(rec.pickOpen), onclick: () => this.togglePicker(rec, v) }, t('dl.change')));
-    return [row, h('p', { class: 'why' }, why), rec.pickOpen ? this.drawPicker(rec, v) : null];
+    return [row, why ? h('p', { class: 'why' }, why) : null, rec.pickOpen ? this.drawPicker(rec, v) : null];
   }
 
   // Other versions of this model that the library has: kept by default (the user chose this, 2026-10-02), or sent to
@@ -732,7 +733,7 @@ export class IntakeDrawer {
   renderQueue() {
     const done = this.items.filter((i) => i.state === 'done').length;
     fill(this.queueLabel, t('dl.queue'), h('span', { class: 'n' }, String(this.items.length)),
-      h('span', { class: 'aside' }, t('dl.queue_note'),
+      h('span', { class: 'aside' },
         done ? h('button', { class: 'btn btn-line btn-small', type: 'button', onclick: () => this.clearDone() }, t('dl.clear_done')) : null));
     const seen = new Set();
     let previous = null;

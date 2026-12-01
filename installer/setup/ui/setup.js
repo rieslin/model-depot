@@ -18,7 +18,7 @@ const WORDS = {
   update_verifying: ['正在核对文件', 'Verifying files'],
   update_part: ['组件 {i} / {n}', 'Part {i} of {n}'],
   minimize: ['最小化', 'Minimize'],
-  meta: ['<span class="cjk">MODEL DEPOT · 本地模型 · 版本 {v}</span>', 'MODEL DEPOT · LOCAL MODEL · VERSION {v}'],
+  meta: ['<span class="cjk">MODEL DEPOT · 版本 {v}</span>', 'MODEL DEPOT · VERSION {v}'],
   meta_remove: ['<span class="cjk">MODEL DEPOT · COMFYUI · 本地模型运行程序</span>', 'MODEL DEPOT · COMFYUI · LOCAL MODEL RUNTIME'],
   meta_remove_existing: ['<span class="cjk">MODEL DEPOT · 本地模型运行程序</span>', 'MODEL DEPOT · LOCAL MODEL RUNTIME'],
   steps: [['ComfyUI', '安装位置', '模型与数据', '安装', '完成'], ['ComfyUI', 'Location', 'Models & data', 'Install', 'Finish']],
@@ -32,7 +32,6 @@ const WORDS = {
     manual: ['手动安装', 'Manual install'] },
   comfy_other: ['更改…', 'Change…'],
   comfy_none: ['未在本机找到 ComfyUI', 'ComfyUI not found on this computer'],
-  comfy_none_note: ['可从 ComfyUI 官网下载便携版，解压后选择其文件夹。', 'Download the portable ComfyUI from its official site, extract it, then choose its folder.'],
   comfy_download: ['下载 ComfyUI', 'Download ComfyUI'],
   comfy_pick: ['选择文件夹…', 'Choose folder…'],
   comfy_nodes_all: ['插件：{n} 个均已安装', 'Custom nodes: all {n} installed'],
@@ -41,11 +40,9 @@ const WORDS = {
   comfy_library: ['模型库：沿用其模型文件夹', 'Model library: its models folder'],
   comfy_workflows: ['工作流：{k} 个放入「{workflow_folder}」文件夹', 'Workflows: {k} into a "{workflow_folder}" folder'],
   comfy_workflows_own: ['工作流：{k} 个放入其工作流列表', 'Workflows: {k} into its workflow list'],
-  comfy_missing_note: ['工作流放入单独的文件夹，原有文件不变。缺少的插件可在安装完成后经 ComfyUI 管理器安装；安装之前，相关功能无法使用。',
-    'The workflows go into a folder of their own; existing files are not changed. The missing custom nodes can be installed later with ComfyUI Manager; until then, the features that use them do not work.'],
+  comfy_missing_note: ['缺少的插件可在安装完成后经 ComfyUI 管理器安装；安装之前，相关功能无法使用。',
+    'The missing custom nodes can be installed later with ComfyUI Manager; until then, the features that use them do not work.'],
   where_title: ['安装位置', 'Installation folder'],
-  where_lead: ['Model Depot 与本地模型运行程序安装在同一文件夹中。路径中不宜包含中文或其他非英文字符。',
-    'Model Depot and the local model runtime are installed in one folder. Use a path with English characters only.'],
   where_label: ['安装位置', 'Install to'],
   browse: ['浏览…', 'Browse…'],
   need: ['需要 {n}', '{n} required'],
@@ -69,10 +66,7 @@ const WORDS = {
   data_help: ['Model Depot 的设置、资料卡与封面', 'Model Depot\'s settings, model cards, and covers'],
   inbox_some: ['安装包旁的 {inbox} 文件夹中有 <b>{n}</b> 个模型文件，共 <b>{size}</b>。首次打开 Model Depot 时列出整理清单，确认后移入模型库。',
     'The {inbox} folder next to this setup holds <b>{n}</b> model files, <b>{size}</b> in all. When Model Depot first opens, it lists where each will go and moves them into the library once confirmed.'],
-  inbox_none: ['模型文件可放入安装位置的 {inbox} 文件夹。Model Depot 打开时列出整理清单，确认后移入模型库。',
-    'Model files can be put into the {inbox} folder of the installation. When Model Depot opens, it lists where each will go and moves them into the library once confirmed.'],
   installing: ['正在安装', 'Installing'],
-  installing_lead: ['安装期间无需联网。', 'No internet connection is needed.'],
   unpacking: ['正在安装 {part}', 'Installing {part}'],
   configuring: ['正在完成设置', 'Finishing the setup'],
   elapsed: ['已用时 {t}', '{t} elapsed'],
@@ -83,8 +77,6 @@ const WORDS = {
   done_lead: ['已在桌面与开始菜单中创建 Model Depot 与 ComfyUI 的快捷方式。', 'Shortcuts to Model Depot and ComfyUI are on the desktop and in the Start menu.'],
   done_lead_existing: ['已在桌面与开始菜单中创建 Model Depot 的快捷方式。', 'Shortcuts to Model Depot are on the desktop and in the Start menu.'],
   open_now: ['立即打开 Model Depot', 'Open Model Depot now'],
-  done_note: ['首次打开时依次完成设置（语言、civitai 密钥与网络）与模型整理。',
-    'The first time it opens, Model Depot asks for its settings (language, civitai key, and network), then sorts the models.'],
   failed_title: ['安装未完成', 'Installation did not finish'],
   failed_lead: ['已复制的文件已删除。安装包与 {inbox} 文件夹中的模型不受影响。', 'The files copied so far were removed. This setup and the {inbox} folder were not affected.'],
   cancelled_title: ['安装已取消', 'Installation cancelled'],
@@ -421,7 +413,7 @@ function comfyRow(f) {
   }
   return h('div', { class: 'choices ch-choices ch-one' },
     h('div', { class: 'choice ch-none' }, h('span', null,
-      h('span', { class: 'ch-title' }, t('comfy_none')), h('small', { class: 'ch-note' }, t('comfy_none_note'))),
+      h('span', { class: 'ch-title' }, t('comfy_none'))),
     h('span', { class: 'ch-btns' }, downloadButton(), btn(t('comfy_pick'), 'line', pickComfy, { class: 'btn btn-line ch-btn' }))),
     problem);
 }
@@ -432,7 +424,6 @@ function stepWhere() {
   const own = comfyFound && comfyFound.own;
   body(
     h('h2', null, t('where_title')),
-    h('p', { class: 'su-lead' }, t('where_lead')),
     field(t('where_label'), 'install', null, () => {
       if (!form.dataEdited) form.data = under(form.install, info.layout.data);
     }),
@@ -464,7 +455,7 @@ function stepData() {
     h('h2', null, t('data_title')),
     fixedField(t('library_label'), 'library', t('library_fixed')),
     field(t('data_label'), 'data', t('data_help'), () => { form.dataEdited = true; }),
-    h('p', { class: 'su-note', html: inbox.files ? th('inbox_some', { n: inbox.files, size: gb(inbox.bytes) }) : th('inbox_none') }));
+    inbox.files ? h('p', { class: 'su-note', html: th('inbox_some', { n: inbox.files, size: gb(inbox.bytes) }) }) : null);
   actions(btn(t('back'), 'line', () => stepWhere()), grow(), btn(t('cancel'), 'line', closeWindow),
     btn(t('install'), 'solid', () => startInstall(), { id: 'btn-next', disabled: true }));
   recheck();
@@ -496,7 +487,7 @@ function stepInstalling() {
   const done = h('li', null, '0 / ' + gb(info.bytes));
   const took = h('li', null, t('elapsed', { t: '00:00' }));
   const left = h('li', null, '');
-  body(h('h2', null, t('installing')), h('p', { class: 'su-lead' }, t('installing_lead')),
+  body(h('h2', null, t('installing')),
     h('div', { class: 'su-now' }, now, pct), h('div', { class: 'su-gauge' }, bar), h('ul', { class: 'facts' }, done, took, left));
   actions(grow(), btn(t('cancel'), 'line', () => onEvent({ event: 'close-request' })));
   onProgress = (m) => {
@@ -518,8 +509,7 @@ function stepDone() {
   frame(4);
   const open = h('input', { type: 'checkbox', checked: true });
   body(h('h2', null, t('done_title')), h('p', { class: 'su-lead' }, t(comfyFound && comfyFound.own ? 'done_lead' : 'done_lead_existing')),
-    h('label', { class: 'su-tick opt-check' }, open, t('open_now')),
-    h('p', { class: 'su-note', style: 'margin-top:18px' }, t('done_note')));
+    h('label', { class: 'su-tick opt-check' }, open, t('open_now')));
   actions(grow(), btn(t('finish'), 'solid', async () => {
     if (open.checked) await call('open', { install: checked ? checked.install : form.install });
     closeWindow();
