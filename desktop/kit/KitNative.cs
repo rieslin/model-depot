@@ -42,6 +42,27 @@ namespace AppBase.Kit
         [DllImport("dwmapi.dll")] public static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int value, int size);
         [DllImport("dwmapi.dll")] public static extern int DwmGetWindowAttribute(IntPtr hwnd, int attribute, out int value, int size);
 
+        // ---- the system backdrop (Windows 11 build 22621 and later) ---------------------------------------------------
+        public const int DWMWA_SYSTEMBACKDROP_TYPE = 38, DWMWA_COLOR_DEFAULT = -1, WM_DWMCOMPOSITIONCHANGED = 0x031E, BackdropBuild = 22621;
+        [StructLayout(LayoutKind.Sequential)] public struct MARGINS { public int Left, Right, Top, Bottom; }
+        [DllImport("dwmapi.dll")] public static extern int DwmExtendFrameIntoClientArea(IntPtr hwnd, ref MARGINS margins);
+        [DllImport("dwmapi.dll")] public static extern int DwmIsCompositionEnabled(out int enabled);
+
+        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+        struct OSVERSIONINFOW
+        {
+            public int Size, Major, Minor, Build, Platform;
+            [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)] public string ServicePack;
+        }
+        [DllImport("ntdll.dll")] static extern int RtlGetVersion(ref OSVERSIONINFOW info);
+
+        // The Windows build number, whatever the program's manifest declares (Environment.OSVersion depends on it).
+        public static int WindowsBuild()
+        {
+            var info = new OSVERSIONINFOW { Size = Marshal.SizeOf(typeof(OSVERSIONINFOW)) };
+            return RtlGetVersion(ref info) == 0 ? info.Build : 0;
+        }
+
         [DllImport("user32.dll")] public static extern int GetSystemMetrics(int index);
         public const int SM_SHUTTINGDOWN = 0x2000;
 

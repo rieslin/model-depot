@@ -7,7 +7,8 @@ import { inWindow } from './desktop.js';
 
 const darkQuery = window.matchMedia('(prefers-color-scheme: dark)');
 let looks = null;
-let saved = { theme: 'system', background: '' };
+let saved = { theme: 'system', background: '', backdrop: '' };
+let backdropWorks = null;      // whether this Windows shows a material behind the window (null: not known yet)
 let shown = null;               // what is on screen: the saved choice, or a preview from the settings page
 
 const mix = (a, b, t) => {
@@ -60,22 +61,38 @@ function apply(choice) {
   root.dataset.scheme = scheme;
   root.style.colorScheme = scheme;
   if (changed) document.dispatchEvent(new Event('look'));       // the dossier's flowing colour follows the theme
-  if (inWindow) call('shell.setChrome', { scheme, ground: set.bg, chrome: set.panel, text: set.ink }).catch(() => {});
+  // The material behind the window (Windows 11; the user's choice of the settings, the kit's shell.window.backdrop):
+  // the window answers with the one in effect, none where the system has none, and app.css makes the grounds
+  // translucent over it.
+  if (inWindow) {
+    const wanted = choice.backdrop || null;
+    call('shell.setChrome', { scheme, ground: set.bg, chrome: set.panel, text: set.ink, ...(wanted ? { backdrop: wanted } : {}) })
+      .then((r) => {
+        const now = (r && r.backdrop) || 'none';
+        root.dataset.backdrop = now;
+        const works = now !== 'none' ? true : wanted && wanted !== 'none' ? false : backdropWorks;
+        if (works !== backdropWorks) { backdropWorks = works; document.dispatchEvent(new Event('backdrop')); }
+      }).catch(() => {});
+  }
 }
+
+// Whether the settings offer the material: in the window, on a Windows that shows one (null until the window answers)
+export function backdropOffered() { return inWindow && backdropWorks !== false; }
+
+const choiceOf = (appearance) => ({ theme: (appearance && appearance.theme) || 'system',
+  background: (appearance && appearance.background) || '', backdrop: (appearance && appearance.backdrop) || '' });
 
 // the settings from /api/ui/state: the catalog of backgrounds and the saved choice
 export function setLooks(catalog, appearance) {
   looks = catalog && catalog.looks ? catalog : null;
-  saved = { theme: (appearance && appearance.theme) || 'system', background: (appearance && appearance.background) || '' };
+  saved = choiceOf(appearance);
   apply(saved);
 }
 
 // The settings page shows a choice at once and saves it: keepLook() records it once saved (what is shown is left as it
 // is, so a choice made in the meantime is not undone); showSaved() goes back to the saved one when saving failed.
 export function previewLook(choice) { apply({ ...saved, ...choice }); }
-export function keepLook(appearance) {
-  saved = { theme: (appearance && appearance.theme) || 'system', background: (appearance && appearance.background) || '' };
-}
+export function keepLook(appearance) { saved = choiceOf(appearance); }
 export function showSaved() { apply(saved); }
 
 darkQuery.addEventListener('change', () => { if (shown) apply(shown); });

@@ -230,7 +230,6 @@ export class Library {
         if (!this.alive) return;
         this.models = data.models.filter(listed);
         this.revision = data.revision;
-        if (this.ctx.onCount) this.ctx.onCount(cardCounts(this.models)['']);
         this.render(false);
       }
     } catch (e) {
@@ -390,20 +389,22 @@ export class Library {
     const perTab = {};
     for (const s of group.stacks) perTab[tabOf(s.lead.kind)] = (perTab[tabOf(s.lead.kind)] || 0) + s.versions.length;
     const arch = familyArch(group.family);
+    // models of no known base model are "other", in the index and here (the user's choice)
+    const other = group.family === 'unknown';
     // Chinese words in this line keep their natural spacing; only the Latin codes are tracked out (see DESIGN.md).
     const parts = [
-      group.family === 'unknown' ? [cjk(t('fam.unknown'))] : [cjk(t('lib.meta_base')), '  ' + familyName(group.family)],
+      other ? [cjk(t('fam.other'))] : [cjk(t('lib.meta_base')), '  ' + familyName(group.family)],
       arch ? [cjk(t('lib.meta_arch', { arch }))] : null,
       ...tabOrder().filter((k) => perTab[k]).map((k) => [cjk(t('kind.' + k)), ' ' + perTab[k]]),
     ].filter(Boolean);
     const meta = parts.flatMap((p, i) => (i ? ['  ·  ', ...p] : p));
     const key = 'g:' + group.family;
     const head = h('header', { class: 'group-head', id: 'g-' + group.family },
-      h('h2', { class: 'group-name' }, familyCode(group.family)),
+      h('h2', { class: 'group-name' }, other ? t('fam.code_other') : familyCode(group.family)),
       h('span', { class: 'group-count' }, String(group.n)),
       h('p', { class: 'group-meta' }, meta), this.foldButton(key));
     group.head = head;
-    return h('section', { class: 'group' + (this.isFolded(key) ? ' is-folded' : ''), 'aria-label': familyName(group.family), 'data-fold': key }, head,
+    return h('section', { class: 'group' + (this.isFolded(key) ? ' is-folded' : ''), 'aria-label': other ? t('fam.other') : familyName(group.family), 'data-fold': key }, head,
       h('div', { class: 'cards' }, group.stacks.map((s) => this.drawStack(s))));
   }
 

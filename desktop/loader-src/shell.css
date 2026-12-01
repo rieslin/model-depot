@@ -39,17 +39,17 @@ body { background: var(--ground); color: var(--ink); font: 400 14px/1.45 var(--b
 .note .msg { font: 400 14px/1.45 var(--body); color: var(--ink-2); }
 .note .msg2 { font: 400 12.5px/1.5 var(--body); color: var(--ink-3); opacity: 0; }
 
-/* window buttons: the app's own (.win-ctl): 46 px wide, as tall as its top bar, a 1 px rule before them */
-.win { position: fixed; top: 0; right: 0; z-index: 30; display: flex; height: 75px; -webkit-app-region: no-drag; app-region: no-drag; }
-.win::before { content: ""; position: absolute; left: -1px; top: 0; bottom: 0; width: 1px; background: var(--rule); opacity: var(--win-rule, 0); }
-.win button { display: grid; place-items: center; width: 46px; height: 100%; padding: 0; border: 0; background: transparent; color: var(--ink-2);
+/* window buttons: the app's own (the top bar's .win-ctl), as Windows 11 has them: 46 by 32 in the top right corner,
+   thin 10 px glyphs */
+.win { position: fixed; top: 0; right: 0; z-index: 30; display: flex; height: 32px; -webkit-app-region: no-drag; app-region: no-drag; }
+.win button { display: grid; place-items: center; width: 46px; height: 100%; padding: 0; border: 0; background: transparent; color: var(--ink);
   cursor: default; transition: background 0.12s, color 0.12s; }
-.win button:hover { background: color-mix(in srgb, var(--fg) 10%, transparent); color: var(--ink); }
-.win button:active { background: color-mix(in srgb, var(--fg) 16%, transparent); color: var(--ink); }
-.win button.close:hover { background: var(--red); color: #fff; }
-.win button.close:active { background: var(--red); filter: brightness(0.88); }
-.win button:focus-visible { outline: 2px solid var(--ink); outline-offset: -4px; }
-.win svg { width: 14px; height: 14px; }
+.win button:hover { background: color-mix(in srgb, var(--fg) 6%, transparent); }
+.win button:active { background: color-mix(in srgb, var(--fg) 4%, transparent); color: var(--ink-2); }
+.win button.close:hover, .win button.close:active { background: var(--red); color: #fff; }
+.win button.close:active { filter: brightness(0.88); }
+.win button:focus-visible { outline: 2px solid var(--ink); outline-offset: -3px; }
+.win svg { width: 10px; height: 10px; }
 .win .g-restore, :root[data-max] .win .g-max { display: none; }
 :root[data-max] .win .g-restore { display: block; }
 
@@ -60,14 +60,12 @@ body { background: var(--ground); color: var(--ink); font: 400 14px/1.45 var(--b
   background: var(--paper); opacity: 0; }
 .hand .bar::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 1px; background: var(--rule);
   transform-origin: 0 0; transform: scaleX(var(--rule-k, 0)); }
-.hand .brand { display: grid; gap: 5px; }
+.hand .brand { display: grid; }
 .hand .wm { opacity: 0; }
-.hand .tag { min-height: 1em; font: 600 11px/1 var(--code); letter-spacing: 0.36em; }
-@media (max-width: 900px) { .hand .wm { font-size: 26px; } .hand .tag { font-size: 10px; } }
+@media (max-width: 900px) { .hand .wm { font-size: 26px; } }
 /* a direction that keeps the top bar from the start (C) shows it whole */
 :root[data-bar] .hand .bar, :root[data-bar] .hand .wm { opacity: 1; }
 :root[data-bar] .hand .bar { --rule-k: 1; }
-:root[data-bar] .win { --win-rule: 1; }
 :root[data-wait] .stage { visibility: hidden; }
 .fly { position: fixed; left: 0; top: 0; z-index: 25; margin: 0; transform-origin: 0 0; pointer-events: none; visibility: visible !important; }
 

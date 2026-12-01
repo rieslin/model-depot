@@ -40,6 +40,17 @@ namespace AppBase.Kit
         int lastSizeType;
         FormWindowState shownState = FormWindowState.Normal, lastState = FormWindowState.Normal;
         KitJsonObject chrome;
+        // shell.window.backdrop: asked for (the configured value, or one set for this run) and in effect
+        string backdropWanted, backdropApplied = "none";
+        bool backdropNoted;
+
+        // The values of shell.window.backdrop, in the order of the DWM_SYSTEMBACKDROP_TYPE each stands for; none stands for
+        // DWMSBT_AUTO, the value of a window that never set one.
+        internal static readonly string[] Backdrops = { "none", "mica", "acrylic", "tabbed" };
+        static readonly int[] BackdropTypes = { 0, 2, 3, 4 };
+
+        // Set by a host to behave as on a system without system backdrops.
+        internal static bool BackdropUnavailable;
 
         public KitWindow(KitApp app)
         {
@@ -76,6 +87,7 @@ namespace AppBase.Kit
             Web.Visible = false;
             Web.Dock = DockStyle.Fill;
             Controls.Add(Web);
+            backdropWanted = app.BackdropRequest ?? c.Str("shell.window.backdrop");
             chrome = InitialChrome();
             ApplyChrome();
             SystemEvents.UserPreferenceChanged += OnPreference;
@@ -326,6 +338,12 @@ namespace AppBase.Kit
                 SetBounds(r.Left, r.Top, r.Right - r.Left, r.Bottom - r.Top);
                 return;
             }
+            if (m.Msg == KitNative.WM_DWMCOMPOSITIONCHANGED && backdropWanted != "none")
+            {
+                base.WndProc(ref m);
+                ApplyChrome();      // the frame extension has to be made again
+                return;
+            }
             if (!resizable && m.Msg == KitNative.WM_SYSCOMMAND && ((long)m.WParam & 0xFFF0) == KitNative.SC_SIZE) return;
             if (pageFrame && FrameMessage(ref m)) return;
             base.WndProc(ref m);
@@ -471,8 +489,10 @@ namespace AppBase.Kit
 
         static string Hex(Color c) => "#" + c.R.ToString("x2", CultureInfo.InvariantCulture) + c.G.ToString("x2", CultureInfo.InvariantCulture) + c.B.ToString("x2", CultureInfo.InvariantCulture);
 
-        internal void SetChrome(string newScheme, Color? ground, Color? caption, Color? text, bool keep)
+        // backdrop: one of Backdrops for this run, null leaves it as it is (it is not kept for the next start).
+        internal void SetChrome(string newScheme, Color? ground, Color? caption, Color? text, bool keep, string backdrop = null)
         {
+            if (backdrop != null) backdropWanted = CheckBackdrop(backdrop);
             chrome = new KitJsonObject { ["scheme"] = newScheme };
             if (ground.HasValue) chrome["ground"] = Hex(ground.Value);
             if (caption.HasValue) chrome["chrome"] = Hex(caption.Value);
@@ -483,17 +503,84 @@ namespace AppBase.Kit
             app.SaveState();
         }
 
-        // Ground of the window and the browser's first frame; dark mode and, with the system title bar, its colours.
+        // The backdrop in effect: the one asked for, or none where the system has none.
+        internal string Backdrop => backdropApplied;
+
+        // KitContext.SetWindowBackdrop: for this run; null returns to shell.window.backdrop.
+        internal void SetBackdrop(string kind)
+        {
+            backdropWanted = kind == null ? app.Config.Str("shell.window.backdrop") : CheckBackdrop(kind);
+            ApplyChrome();
+        }
+
+        internal static string CheckBackdrop(string kind)
+        {
+            if (Array.IndexOf(Backdrops, kind) < 0) throw new KitError("bad_request", "backdrop is none, mica, acrylic or tabbed: " + kind);
+            return kind;
+        }
+
+        // System backdrops need Windows 11 build 22621 and desktop composition.
+        static bool BackdropPossible() =>
+            !BackdropUnavailable && KitNative.WindowsBuild() >= KitNative.BackdropBuild && KitNative.DwmIsCompositionEnabled(out var on) == 0 && on != 0;
+
+        void NoteBackdrop(string text)
+        {
+            if (backdropNoted) return;
+            backdropNoted = true;
+            app.Log.Write("backdrop: " + text + "; the window keeps its ground colour");
+        }
+
+        // The material behind the whole window, and the frame extended over the client area so that client pixels of alpha 0
+        // (black, as GDI paints it) show it. none undoes both. Returns what is in effect.
+        string ApplyBackdrop(string kind)
+        {
+            int type = BackdropTypes[Array.IndexOf(Backdrops, kind)];
+            var margins = kind == "none" ? new KitNative.MARGINS() : new KitNative.MARGINS { Left = -1, Right = -1, Top = -1, Bottom = -1 };
+            int extended = KitNative.DwmExtendFrameIntoClientArea(Handle, ref margins);
+            int set = KitNative.DwmSetWindowAttribute(Handle, KitNative.DWMWA_SYSTEMBACKDROP_TYPE, ref type, sizeof(int));
+            if (kind != "none" && (extended != 0 || set != 0))
+            {
+                NoteBackdrop(kind + " not applied (0x" + (set != 0 ? set : extended).ToString("x8", CultureInfo.InvariantCulture) + ")");
+                return ApplyBackdrop("none");
+            }
+            backdropApplied = kind;
+            return kind;
+        }
+
+        // Ground of the window and the browser's first frame; dark mode and, with the system title bar, its colours. With a
+        // backdrop in effect the window paints black and the browser is transparent, so the material shows wherever the page
+        // leaves it; the ground colour stays the one used without a backdrop.
         void ApplyChrome()
         {
             var dark = (chrome["scheme"] as string) == "dark";
             var ground = Parse(chrome, "ground") ?? (dark ? FallbackDarkGround() : SystemColors.Window);
-            BackColor = ground;
-            Web.DefaultBackgroundColor = ground;
+            var material = "none";
+            if (backdropWanted != "none")
+            {
+                if (BackdropPossible()) material = backdropWanted;
+                else NoteBackdrop(backdropWanted + " is not available on this system (Windows build " + KitNative.WindowsBuild().ToString(CultureInfo.InvariantCulture) + ")");
+            }
+            if (IsHandleCreated && (material != "none" || backdropApplied != "none"))
+            {
+                int dm = dark ? 1 : 0;      // the material takes its light or dark variant from this
+                KitNative.DwmSetWindowAttribute(Handle, KitNative.DWMWA_USE_IMMERSIVE_DARK_MODE, ref dm, sizeof(int));
+                material = ApplyBackdrop(material);
+            }
+            var through = material != "none";
+            BackColor = through ? Color.Black : ground;
+            Web.DefaultBackgroundColor = through ? Color.Transparent : ground;
             if (!IsHandleCreated) return;
             int on = dark ? 1 : 0;
             KitNative.DwmSetWindowAttribute(Handle, KitNative.DWMWA_USE_IMMERSIVE_DARK_MODE, ref on, sizeof(int));
             if (pageFrame) return;
+            if (through)
+            {
+                // the system title bar over the material in the scheme's colours, not in the theme's opaque ones
+                int system = KitNative.DWMWA_COLOR_DEFAULT;
+                KitNative.DwmSetWindowAttribute(Handle, KitNative.DWMWA_CAPTION_COLOR, ref system, sizeof(int));
+                KitNative.DwmSetWindowAttribute(Handle, KitNative.DWMWA_TEXT_COLOR, ref system, sizeof(int));
+                return;
+            }
             var caption = Parse(chrome, "chrome") ?? Parse(chrome, "ground");
             if (caption.HasValue) { int c = ColorTranslator.ToWin32(caption.Value); KitNative.DwmSetWindowAttribute(Handle, KitNative.DWMWA_CAPTION_COLOR, ref c, sizeof(int)); }
             var text = Parse(chrome, "text");

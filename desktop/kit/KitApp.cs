@@ -37,6 +37,7 @@ namespace AppBase.Kit
         public int ExitCode;
         public bool Guarded, Relaunch;      // a guard watches this run; app.relaunch asked for a new instance
         public bool Primary = true;         // holds the instance lock; false for a further instance when shell.single_instance is false
+        public string BackdropRequest;      // KitContext.SetWindowBackdrop before the window exists; null: shell.window.backdrop
 
         // The app's name (app.info, the Run entry): the assembly's product, else its name.
         public static string ProductName
@@ -181,6 +182,8 @@ namespace AppBase.Kit
             Config.OptInt("shell.window.top_grip_dip", KitData.DefaultWindowTopGripDip);
             if (!System.Text.RegularExpressions.Regex.IsMatch((string)Config.Optional("shell.window.fallback_dark_ground", "string", KitData.DefaultWindowFallbackDarkGround), @"\A#[0-9A-Fa-f]{6}\z"))
                 throw new KitConfigException("type", "shell.window.fallback_dark_ground", "expected #rrggbb");
+            if (Array.IndexOf(KitWindow.Backdrops, Config.Str("shell.window.backdrop")) < 0)
+                throw new KitConfigException("type", "shell.window.backdrop", "expected none, mica, acrylic or tabbed");
             MediaTypes = new Dictionary<string, string>(KitData.MediaTypes, StringComparer.OrdinalIgnoreCase);
             if (Config.Optional("shell.media_types", "object", null) is KitJsonObject types)
                 foreach (var pair in types)

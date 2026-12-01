@@ -35,8 +35,9 @@ namespace AppBase.Kit
                     window.ChangeSettings((KitJsonObject)p["values"]);
                     return Done(new KitJsonObject { ["settings"] = app.Settings.All() });
                 case "shell.setChrome":
-                    window.SetChrome((string)p["scheme"], Colour(p, "ground"), Colour(p, "chrome"), Colour(p, "text"), true);
-                    return Done(new KitJsonObject());
+                    var backdrop = p.TryGetValue("backdrop", out var bd) ? KitWindow.CheckBackdrop(bd as string) : null;
+                    window.SetChrome((string)p["scheme"], Colour(p, "ground"), Colour(p, "chrome"), Colour(p, "text"), true, backdrop);
+                    return Done(new KitJsonObject { ["backdrop"] = window.Backdrop });
                 case "shell.setInterfaceScale":
                     var percent = (long)p["percent"];
                     if (!app.Config.Arr("interface.scales").Exists(s => s is long l && l == percent)) throw new KitError("bad_request", "not one of interface.scales: " + percent);
@@ -108,7 +109,7 @@ namespace AppBase.Kit
             {
                 ["name"] = KitApp.ProductName, ["version"] = KitApp.Version, ["build"] = build, ["platform"] = "windows",
                 ["locale"] = CultureInfo.CurrentUICulture.Name, ["scheme"] = KitWindow.SystemScheme(), ["dataDir"] = app.DataDir,
-                ["contract"] = 1L, ["relaunched"] = app.Switches.Relaunched,
+                ["contract"] = 1L, ["relaunched"] = app.Switches.Relaunched, ["backdrop"] = app.Window?.Backdrop ?? "none",
             };
         }
 

@@ -64,7 +64,7 @@ def compile_exe(csc, sources, out, icon, manifest, resources=(), references=(), 
     cmd += ["/r:" + r for r in FRAMEWORK + list(references)]
     cmd += ["/resource:%s,%s" % (path, name) for path, name in resources]
     cmd += list(sources) + [info]
-    result = subprocess.run(cmd, capture_output=True, text=True)
+    result = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace")
     shutil.rmtree(os.path.dirname(info), ignore_errors=True)
     if result.returncode == 0:
         print("version %s" % v)

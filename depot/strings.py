@@ -175,6 +175,10 @@ STRINGS = {
     "setup.theme_dark": ("深色", "Dark"),
     "setup.theme_light": ("浅色", "Light"),
     "setup.background": ("背景色", "Background"),
+    "setup.backdrop": ("背景材质", "Backdrop"),
+    "setup.backdrop_none": ("无", "None"),
+    "setup.backdrop_mica": ("云母", "Mica"),
+    "setup.backdrop_acrylic": ("亚克力", "Acrylic"),
     "look.grey": ("中性灰", "Neutral gray"),
     "look.green": ("瓶绿", "Bottle green"),
     "look.oxblood": ("暗红", "Oxblood"),
@@ -508,7 +512,6 @@ STRINGS = {
     "inv.link_mismatch": ("指纹不一致，已保存为手动关联。", "Fingerprints differ. Saved as a manual link."),
 
     # ---- the model library ----------------------------------------------------------------------------------------
-    "lib.tagline": ("本机模型档案", "Local model archive"),
     "lib.search": ("搜索名称、触发词、文件名", "Search names, trigger words, or file names"),
     "lib.search_label": ("搜索模型", "Search models"),
     "lib.search_clear": ("清除搜索", "Clear search"),
@@ -574,6 +577,7 @@ STRINGS = {
     "fam.unknown": ("基础模型不明", "Base model unknown"),
     "fam.code_unknown": ("N/A", "N/A"),
     "fam.other": ("其他", "Other"),
+    "fam.code_other": ("OTHER", "OTHER"),
 
     # ---- the detail panel -----------------------------------------------------------------------------------------
     "dos.empty": ("选择模型，查看示例图与资料。", "Select a model to see its examples and details."),

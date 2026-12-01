@@ -17,7 +17,8 @@
       "maximizable": true,
       "remember": true,
       "too_small": "maximize",
-      "max_screen_share": 0.94
+      "max_screen_share": 0.94,
+      "backdrop": "acrylic"
     },
     "titlebar": "page",
     "close": "hide",

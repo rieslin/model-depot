@@ -11,17 +11,18 @@
 <!--SHELL_CSS-->
 <style>
 /* C · Index. The library's own frame from the first moment: the top bar as the page first paints it, and below it the
-   two black structures of the roster: the base-model index with its red diamond, and a group block. The diamond walks
-   down the index one base model at a time (the index marker's slide: 0.34 s, the app's ease); the item it reaches
+   two black structures of the roster: the base-model index with its red diamond (each base model by its full name, as
+   the library's index has it), and a group block. The diamond walks down the index one base model at a time (the index marker's slide: 0.34 s, the app's ease); the item it reaches
    lights, and the group block reads out that base model's code in the display face, with the composition line under
    it. No counts are shown: the program has not read the library yet. When it is ready, nothing travels: the index
    folds up, the block is wiped away to the right, and the bar stays where the page will draw it. */
 .stage { position: fixed; left: 0; right: 0; top: 76px; bottom: 0; display: grid; place-content: center; justify-items: center; }
 .emblem { display: flex; align-items: center; gap: var(--gut, 20px); }
-.rail { position: relative; width: var(--rw, 106px); background: var(--block); border: 1px solid var(--rule-soft); border-radius: 14px; padding: 6px 0; }
+.rail { position: relative; width: var(--rw, 176px); background: var(--block); border: 1px solid var(--rule-soft); border-radius: 14px; padding: 6px 0; }
 .rail ol { margin: 0; padding: 0; list-style: none; }
-.rail li { display: flex; align-items: center; height: var(--ih, 58px); margin: 0 7px; padding: 0 0 0 calc(var(--ip, 18px) - 7px); border-radius: 8px;
-  font: 700 var(--ic, 19px)/1 var(--code); letter-spacing: 0.03em; color: var(--on-block); }
+.rail li { display: flex; align-items: center; height: var(--ih, 58px); margin: 0 7px; padding: 0 calc(var(--ip, 16px) - 7px) 0 calc(var(--ip, 21px) - 7px); border-radius: 8px;
+  font: 600 var(--ic, 15.5px)/1.2 var(--body); color: var(--on-block); }
+.rail li span { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .rail li:last-child { border-bottom: 0; }
 .dia { position: absolute; top: 0; right: calc(var(--d, 20px) / -2); width: var(--d, 20px); height: var(--d, 20px); margin-top: calc(var(--d, 20px) / -2); will-change: transform; }
 .dia::before { content: ""; position: absolute; inset: 15%; background: var(--here); transform: rotate(45deg); }
@@ -77,12 +78,13 @@
     n = Math.min(FAMS.length, Math.max(4, Math.floor((vh * (L.failed ? 0.4 : 0.56)) / ih)));
     const D = L.clamp(68 * k, 40, 96);
     const set = (v, x) => root.style.setProperty(v, x);
-    set("--rw", `${Math.round(106 * k)}px`); set("--ih", `${ih}px`); set("--ip", `${(18 * k).toFixed(1)}px`); set("--ic", `${(19 * k).toFixed(1)}px`);
+    set("--rw", `${Math.round(176 * k)}px`); set("--ih", `${ih}px`); set("--ip", `${(21 * k).toFixed(1)}px`); set("--ic", `${(15.5 * k).toFixed(1)}px`);
     set("--d", `${(20 * k).toFixed(1)}px`); set("--gut", `${(20 * k).toFixed(1)}px`); set("--bw", `${Math.round(Math.min(480 * k, vw * 0.5))}px`);
     set("--bp", `${(22 * k).toFixed(1)}px ${(28 * k).toFixed(1)}px ${(20 * k).toFixed(1)}px`); set("--D", `${D.toFixed(1)}px`);
     set("--mg", `${(18 * k).toFixed(1)}px`); set("--mf", `${L.clamp(13 * k, 11, 17).toFixed(1)}px`); set("--ng", `${(30 * k).toFixed(1)}px`);
     list.textContent = "";
-    items = FAMS.slice(0, n).map(([c]) => { const li = document.createElement("li"); li.textContent = c; list.append(li); return li; });
+    items = FAMS.slice(0, n).map(([, name]) => { const li = document.createElement("li"), s = document.createElement("span");
+      s.textContent = name; li.append(s); list.append(li); return li; });
     shown = { code: -1, meta: -1 };
   }
 

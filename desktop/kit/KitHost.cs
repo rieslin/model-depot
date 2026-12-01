@@ -356,6 +356,21 @@ namespace AppBase.Kit
 
         public void Quit() => app.Window.BeginInvoke((Action)(() => app.Window.Quit("product")));
 
+        // The system material behind the window for this run, as shell.window.backdrop: none, mica, acrylic or tabbed; null
+        // returns to the configured value. Another value throws KitError. From another thread it waits until the window's
+        // thread has applied it; before the window exists it applies when the window is made.
+        public void SetWindowBackdrop(string kind)
+        {
+            if (kind != null) KitWindow.CheckBackdrop(kind);
+            var window = app.Window;
+            if (window == null) app.BackdropRequest = kind;
+            else if (window.InvokeRequired) window.Invoke((Action)(() => window.SetBackdrop(kind)));
+            else window.SetBackdrop(kind);
+        }
+
+        // The backdrop in effect: none where the system has none, and until the window exists.
+        public string WindowBackdrop => app.Window?.Backdrop ?? "none";
+
         // Opens an address and lets its origin call the host (a local back end, for example).
         public void Navigate(string url) => app.Window.Navigate(url);
 

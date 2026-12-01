@@ -202,7 +202,7 @@
     if (L.dir && L.dir.mark) { L.dir.mark.style.visibility = ""; L.dir.mark.style.opacity = ""; }
     for (const el of outs) el.style.opacity = "";
     ground.style.opacity = ""; bar.style.opacity = ""; barWm.style.opacity = "";
-    bar.style.removeProperty("--rule-k"); win.style.removeProperty("--win-rule");
+    bar.style.removeProperty("--rule-k");
   }
 
   function exitFrame(e) {
@@ -218,7 +218,7 @@
       for (const el of outs) el.style.opacity = (1 - k).toFixed(3);
       if (L.dir.mark) L.dir.mark.style.opacity = (1 - k).toFixed(3);
       ground.style.opacity = k; bar.style.opacity = k; barWm.style.opacity = k;
-      bar.style.setProperty("--rule-k", 1); win.style.setProperty("--win-rule", k);
+      bar.style.setProperty("--rule-k", 1);
       return;
     }
     const x = e - H;
@@ -228,7 +228,6 @@
     ground.style.opacity = L.ramp(x, 0.04, 0.24).toFixed(3);
     bar.style.opacity = L.ramp(x, 0.1, 0.3).toFixed(3);
     bar.style.setProperty("--rule-k", L.EASE(L.ramp(x, 0.12, 0.38)).toFixed(4));
-    win.style.setProperty("--win-rule", L.ramp(x, 0.16, 0.38).toFixed(3));
     // the name sets off once the composition has mostly cleared, so that it does not cross it
     if (x >= 0.4) {   // landed: the bar's own name takes over and the travelling copy goes
       if (fly) { fly.remove(); fly = null; flyFrom = null; }

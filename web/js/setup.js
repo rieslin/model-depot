@@ -5,7 +5,7 @@
 import { api } from './api.js';
 import { h, fill, formatBytes } from './dom.js';
 import { t, textIn, languages, currentLang } from './i18n.js';
-import { lookDefault, lookList } from './look.js';
+import { backdropOffered, lookDefault, lookList } from './look.js';
 import { pickPath } from './picker.js';
 import { pageSetting } from './ui.js';
 import { onUpdates, setUpdateMode, takeGoto, updateMode, updateSection } from './update.js';
@@ -14,6 +14,8 @@ const SOURCE_KEYS = { builtin: 'setup.source_builtin', extra: 'setup.source_extr
   manual: 'setup.source_manual', saved: 'setup.source_saved' };
 const INSTALLING = ['starting', 'downloading', 'extracting', 'verifying', 'configuring'];      // a download of the local model under way
 const THEMES = { system: 'setup.theme_system', dark: 'setup.theme_dark', light: 'setup.theme_light' };
+// Windows 11's material behind the Windows app
+const BACKDROPS = { none: 'setup.backdrop_none', mica: 'setup.backdrop_mica', acrylic: 'setup.backdrop_acrylic' };
 // the shipped backgrounds' names; one a data folder adds carries its own (catalog/looks.json name_zh, name_en)
 const LOOK_NAMES = { grey: 'look.grey', green: 'look.green', oxblood: 'look.oxblood', ink: 'look.ink', night: 'look.night' };
 
@@ -29,6 +31,7 @@ export function renderSetup(root, ctx) {
     language: ctx.lang,
     theme: (cfg.appearance && cfg.appearance.theme) || 'system',
     background: (cfg.appearance && cfg.appearance.background) || lookDefault(),
+    backdrop: (cfg.appearance && cfg.appearance.backdrop) || 'acrylic',
     comfyDir: cfg.comfyui.dir || '',
     modelsDir: '',
     detection: null,
@@ -260,7 +263,7 @@ export function renderSetup(root, ctx) {
   function sectionBody(section) {
     switch (section) {
       case 'language': return { language: form.language };
-      case 'look': return { appearance: { theme: form.theme, background: form.background } };
+      case 'look': return { appearance: { theme: form.theme, background: form.background, backdrop: form.backdrop } };
       case 'folders': return { comfyui: { dir: form.comfyRead, models_dir: form.modelsRead },
         folders: form.folders.map((f) => ({ path: f.path, comfy_type: f.comfy_type, enabled: !!f.enabled })) };
       case 'token': return { civitai: { token_source: form.tokenSource, token: form.token, env_file: form.envFile, env_var: form.envVar } };
@@ -355,6 +358,7 @@ export function renderSetup(root, ctx) {
       if (lines.look) {
         form.theme = (cfg.appearance && cfg.appearance.theme) || 'system';
         form.background = (cfg.appearance && cfg.appearance.background) || lookDefault();
+        form.backdrop = (cfg.appearance && cfg.appearance.backdrop) || 'acrylic';
         ctx.showSaved();
         drawLook();
       }
@@ -633,13 +637,16 @@ export function renderSetup(root, ctx) {
 
   // ---- appearance: shown and kept at once ------------------------------------------------------------------------
   const lookBox = h('div');
+  // the window says only after a moment whether this Windows shows a material: the section is drawn again then
+  const onBackdrop = () => { if (lookBox.isConnected) drawLook(); else document.removeEventListener('backdrop', onBackdrop); };
+  document.addEventListener('backdrop', onBackdrop);
   function drawLook() {
     const looks = lookList();
     const current = looks.find((l) => l.id === form.background) || looks[0];
     const single = Boolean(current && current.single);
     const choose = (change) => {
       Object.assign(form, change);
-      ctx.previewLook({ theme: form.theme, background: form.background });
+      ctx.previewLook({ theme: form.theme, background: form.background, backdrop: form.backdrop });
       drawLook();
       commit('look');
     };
@@ -656,6 +663,11 @@ export function renderSetup(root, ctx) {
           h('button', { class: 'swatch', type: 'button', 'aria-pressed': String(l.id === (current && current.id)), onclick: () => choose({ background: l.id }),
             style: `--sw-light: ${l.single ? l.dark.raised : l.light.bg}; --sw-dark: ${l.dark.panel}` },
             h('i', { 'aria-hidden': 'true' }), name(l))))),
+      // the material only where the window can show one
+      backdropOffered() ? h('div', { class: 'field' }, h('span', null, t('setup.backdrop')),
+        h('div', { class: 'seg', role: 'group', 'aria-label': t('setup.backdrop') }, Object.keys(BACKDROPS).map((value) =>
+          h('button', { type: 'button', 'aria-pressed': String(form.backdrop === value), onclick: () => choose({ backdrop: value }) },
+            t(BACKDROPS[value]))))) : null,
       errorSlot('look'));
     const again = focused >= 0 && lookBox.querySelectorAll('button')[focused];
     if (again && !again.disabled) again.focus();

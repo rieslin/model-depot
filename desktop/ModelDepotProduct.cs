@@ -70,6 +70,7 @@ namespace ModelDepot
             dataDir = FindDataDir(c.Root);
             CarryOverRecords();
             FollowLanguage();
+            FollowBackdrop();
             c.Web.NavigationCompleted += OnNavigationCompleted;
             c.Window.Activated += (s, e) => OnBroughtForward();
             await StartAsync();
@@ -398,6 +399,18 @@ namespace ModelDepot
             if (ctx.Settings.Get("general.language") as string == want) return;
             try { ctx.SetSettings(new KitJsonObject { ["general.language"] = want }); }
             catch (KitError e) { ctx.Log.Write("language: " + e.Message); }
+        }
+
+        // The material behind the window as chosen in Model Depot's settings (config.json appearance.backdrop), set
+        // before the page shows, so that the window does not open with one and change to another; else the factory one.
+        void FollowBackdrop()
+        {
+            var chosen = ReadObject(Path.Combine(dataDir, "config.json"));
+            var look = chosen != null && chosen.TryGetValue("appearance", out var a) ? a as KitJsonObject : null;
+            var kind = look != null && look.TryGetValue("backdrop", out var b) ? b as string : null;
+            if (kind != "none" && kind != "mica" && kind != "acrylic") return;
+            try { ctx.SetWindowBackdrop(kind); }
+            catch (KitError e) { ctx.Log.Write("backdrop: " + e.Message); }
         }
 
         string Lang => ctx.Strings.Language.StartsWith("zh", StringComparison.OrdinalIgnoreCase) ? "zh" : "en";

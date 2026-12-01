@@ -27,7 +27,7 @@ function draw() {
     button('min', 'i-win-min', t('nav.window_min'), t('nav.window_min'), 'minimize'),
     maximized ? button('max', 'i-win-restore', t('nav.window_restore'), t('nav.window_restore'), 'toggleMaximize')
       : button('max', 'i-win-max', t('nav.window_max'), t('nav.window_max'), 'toggleMaximize'),
-    button('close', 'i-x', t('nav.window_close'), t('nav.window_close_hint'), 'close'));
+    button('close', 'i-win-close', t('nav.window_close'), t('nav.window_close_hint'), 'close'));
   group.setAttribute('aria-label', t('nav.window'));
 }
 

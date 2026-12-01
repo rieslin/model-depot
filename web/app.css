@@ -97,6 +97,15 @@
 }
 :root[data-scheme="dark"] { --here: #ff3d2e; --bad: #ff8a80; --warn: #f0a04a; --good: #5bd982; --shade: rgb(0 0 0 / 0.46); --fg: #ffffff; }
 
+/* The Windows app letting the desktop show through (Windows 11's material behind the window, the kit's
+   shell.window.backdrop): look.js marks the root with the material in effect, and the grounds become translucent by
+   these shares of their colour (the working surface; the index; the dossier), the user's choice on the screen. The top
+   bar stays opaque: behind a translucent one Windows paints its own window buttons. */
+:root { --see-ground: 55%; --see-frame: 25%; --see-panel: 70%; }
+:root[data-backdrop]:not([data-backdrop="none"]) body { background: color-mix(in srgb, var(--ground) var(--see-ground), transparent); }
+:root[data-backdrop]:not([data-backdrop="none"]) .rail { background: color-mix(in srgb, var(--block) var(--see-frame), transparent); }
+:root[data-backdrop]:not([data-backdrop="none"]) .dossier { background: color-mix(in srgb, var(--paper) var(--see-panel), transparent); }
+
 * { box-sizing: border-box; }
 html { scrollbar-color: color-mix(in srgb, var(--fg) 22%, transparent) transparent; scrollbar-width: thin; -webkit-text-size-adjust: 100%; }
 body { margin: 0; background: var(--ground); color: var(--ink); font: 400 14px/1.45 var(--body); caret-color: var(--red);
@@ -113,11 +122,11 @@ button { cursor: pointer; }
 /* ---- the top bar ------------------------------------------------------------------------------------------------ */
 .top { position: sticky; top: 0; z-index: 30; display: flex; align-items: center; gap: 26px; height: var(--top-h);
   padding: 0 var(--gutter); background: var(--paper); border-bottom: 1px solid var(--rule-soft); }
+/* the top bar carries the wordmark alone (the user's choice); the setup's head keeps a line under it */
 .brand { display: grid; gap: 5px; flex: none; color: var(--ink); text-decoration: none; }
 .wordmark { font: 900 31px/0.86 var(--mark); letter-spacing: 0.01em; white-space: nowrap; }
 .wordmark .o { color: var(--red); }
-/* (its line is kept from the first paint, so the wordmark does not move when the tagline arrives; the Windows app's
-   loading screen hands over to this first paint) */
+/* (the setup's line under the wordmark is kept from the first paint, so the wordmark does not move when it arrives) */
 .tagline { min-height: 1em; font: 600 11px/1 var(--display); letter-spacing: 0.36em; text-transform: uppercase; color: var(--ink-2); white-space: nowrap; }
 .top-tools { flex: 1; display: flex; align-items: center; gap: 26px; min-width: 0; }
 .top-nav .working { margin-right: 10px; }
@@ -166,8 +175,18 @@ button { cursor: pointer; }
 .desktop .top { -webkit-app-region: drag; app-region: drag; }
 .desktop .top :is(a, button, input, select, textarea, label, .search, .types, .lang, [role="button"]) {
   -webkit-app-region: no-drag; app-region: no-drag; }
-/* the window buttons: a column flush with the bar's right edge and as tall as the bar; hovered, a black block, and for
-   closing the red block of Windows in the system's one red (the user's choice, 2026-10-03) */
+/* the window buttons of the top bar, as Windows 11 has them (the user's choice of the drafts): three 46 by 32 buttons in
+   the window's top right corner, Windows' thin 10 px glyphs; under the pointer a faint fill, and for closing the
+   name's red (the user's earlier choice). The bar's own tools end before them. */
+.desktop .top { padding-right: calc(3 * 46px + 12px); }
+.top .win-ctl { position: absolute; top: 0; right: 0; height: 32px; margin: 0; border-left: 0; }
+.top .win-btn { height: 32px; color: var(--ink); }
+.top .win-btn:hover { background: color-mix(in srgb, var(--fg) 6%, transparent); }
+.top .win-btn:active { background: color-mix(in srgb, var(--fg) 4%, transparent); color: var(--ink-2); }
+.top .win-btn.close:hover, .top .win-btn.close:active { background: var(--red); color: #fff; }
+.top .win-btn svg.i { width: 10px; height: 10px; }
+.top .win-btn:focus-visible { outline-offset: -3px; }
+/* the setup's window buttons: a column as tall as its head */
 .win-ctl { display: flex; align-self: stretch; margin-right: calc(-1 * var(--gutter)); border-left: 1px solid var(--rule);
   -webkit-app-region: no-drag; app-region: no-drag; }
 .win-btn { display: grid; place-items: center; width: 46px; padding: 0; border: 0; background: transparent; color: var(--ink-2);

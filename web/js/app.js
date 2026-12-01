@@ -16,7 +16,6 @@ import { onUpdates, setUpdatable, updatePlate } from './update.js';
 const shell = document.getElementById('shell');
 const nav = document.getElementById('top-nav');
 const tools = document.getElementById('top-tools');
-const tagline = document.getElementById('tagline');
 let state = null;
 let library = null;
 let intake = null;
@@ -37,12 +36,6 @@ function route() {
   if (hash === '#/inventory') return { view: 'inventory' };
   const m = /^#\/m\/([0-9a-f]{64})$/.exec(hash);
   return { view: 'library', sha: m ? m[1] : null };
-}
-
-function setTagline(count) {
-  const text = t('lib.tagline');
-  fill(tagline, /[㐀-鿿]/.test(text) ? h('span', { class: 'cjk' }, text) : text,
-    count === undefined || count === null ? '' : ' / ' + count);
 }
 
 function drawNav(view) {
@@ -100,7 +93,6 @@ function draw() {
     previewLang = false;
     if (state.language && currentLang() !== state.language) {
       setLang(state.language);
-      setTagline(null);
       if (intake) intake.relabel();
       mountWindowButtons();
     }
@@ -112,10 +104,9 @@ function draw() {
   }
   teardown();
   shown = r.view;
-  setTagline(null);
   clear(tools);
   if (r.view === 'library') {
-    library = new Library(shell, tools, nav, { state, onCount: setTagline, openLink: (url) => intake && intake.readLink(url) });
+    library = new Library(shell, tools, nav, { state, openLink: (url) => intake && intake.readLink(url) });
     drawNav('library');
     library.mount(r.sha);
     return;
@@ -136,7 +127,6 @@ function draw() {
     setLanguage: (value) => {
       setLang(value);
       previewLang = r.view === 'settings';
-      setTagline(null);
       drawNav(r.view);
       if (intake) intake.relabel();
       mountWindowButtons();
