@@ -108,7 +108,10 @@ export class Library {
     this.groups = [];
     this.alive = true;
     this.timer = null;
-    this.onScroll = () => this.scheduleSpy();
+    this.pin = null;                // a group chosen in the index, while the roster travels there: { group, y }
+    this.onScroll = () => { if (this.pin && this.pin.y === null) this.settlePin(160); this.scheduleSpy(); };
+    this.onScrollEnd = () => { if (this.pin && this.pin.y === null) this.settlePin(0); };
+    this.onUserScroll = (e) => { if (e.type !== 'pointerdown' || e.target === this.roster || e.target === document.documentElement) this.pin = null; };
     this.onResize = () => { this.scheduleSpy(); this.markOverflow(); };
     this.onFocus = () => { this.rescan(); this.checkInbox(true); };
     this.working = h('span', { class: 'working', hidden: true, role: 'status' });
@@ -156,6 +159,10 @@ export class Library {
     // the dossier's); on a phone the page scrolls as a whole. Both are listened to, as the window can be resized.
     window.addEventListener('scroll', this.onScroll, { passive: true });
     this.roster.addEventListener('scroll', this.onScroll, { passive: true });
+    window.addEventListener('scrollend', this.onScrollEnd);
+    this.roster.addEventListener('scrollend', this.onScrollEnd);
+    // the user scrolling on their own lets go of a group chosen in the index
+    for (const type of ['wheel', 'touchstart', 'keydown', 'pointerdown']) window.addEventListener(type, this.onUserScroll, { passive: true, capture: true });
     window.addEventListener('resize', this.onResize);
     window.addEventListener('focus', this.onFocus);
     document.addEventListener('keydown', this.onKeys);
@@ -191,7 +198,10 @@ export class Library {
   unmount() {
     this.alive = false;
     if (this.timer) clearTimeout(this.timer);
+    clearTimeout(this.pinTimer);
     window.removeEventListener('scroll', this.onScroll);
+    window.removeEventListener('scrollend', this.onScrollEnd);
+    for (const type of ['wheel', 'touchstart', 'keydown', 'pointerdown']) window.removeEventListener(type, this.onUserScroll, { capture: true });
     window.removeEventListener('resize', this.onResize);
     window.removeEventListener('focus', this.onFocus);
     document.removeEventListener('keydown', this.onKeys);
@@ -237,6 +247,7 @@ export class Library {
   }
 
   render(userAction) {
+    if (userAction) this.pin = null;      // another type, a search: the groups change, and the roster starts at its top
     const scrollY = this.scrollY();
     const found = this.matching();
     this.drawTypes(found);
@@ -528,17 +539,39 @@ export class Library {
     this.mosaicObserver.observe(slot);
   }
 
+  // The index: each base model by its full name, its count under it at the right; models of no known base model are
+  // "other" (the user's choice of the drafts)
   drawRail() {
     fill(this.railList, this.groups.map((g) => {
-      const item = h('button', { class: 'rail-item', type: 'button', 'data-family': g.family,
-        'aria-label': familyName(g.family) + ' ' + g.n,
-        onclick: () => g.head && g.head.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' }) },
-        h('span', { class: 'code' }, familyCode(g.family)), h('span', { class: 'n' }, String(g.n)));
+      const name = g.family === 'unknown' ? t('fam.other') : familyName(g.family);
+      const item = h('button', { class: 'rail-item', type: 'button', 'data-family': g.family, title: name,
+        'aria-label': name + ' ' + g.n, onclick: () => this.goTo(g) },
+        h('span', { class: 'name' }, name), h('span', { class: 'n' }, String(g.n)));
       g.railItem = item;
       return h('li', null, item);
     }));
     this.current = null;
+    if (this.pin) {
+      const again = this.groups.find((g) => g.family === this.pin.group.family);
+      this.pin = again ? { ...this.pin, group: again } : null;
+    }
     this.tellWindow();
+  }
+
+  // A group chosen in the index is where you are at once, and stays so while the roster scrolls there: the spy would
+  // otherwise walk the diamond through every group passed, its spring starting again at each. The choice holds until
+  // the roster is scrolled by other means, so a last group too short to reach the top stays chosen.
+  goTo(g) {
+    if (!g.head) return;
+    this.pin = { group: g, y: null };
+    this.setCurrent(g);
+    g.head.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
+    this.settlePin(250);      // no scrolling at all when the group is already there
+  }
+
+  settlePin(ms) {
+    clearTimeout(this.pinTimer);
+    this.pinTimer = setTimeout(() => { if (this.pin && this.pin.y === null) this.pin.y = this.scrollY(); }, ms);
   }
 
   // The Windows app's loading screen walks down this index (desktop/loader-src): the window keeps the base models of
@@ -562,6 +595,10 @@ export class Library {
 
   spy() {
     if (!this.groups.length) { this.current = null; this.placeMarker(); return; }
+    if (this.pin) {
+      if (this.pin.y === null || Math.abs(this.scrollY() - this.pin.y) <= 2) { this.setCurrent(this.pin.group); return; }
+      this.pin = null;
+    }
     const narrow = window.matchMedia('(max-width: 760px)').matches;
     const topH = narrow ? this.rail.getBoundingClientRect().bottom : this.bar.getBoundingClientRect().bottom;
     let current = this.groups[0];
@@ -569,6 +606,10 @@ export class Library {
       if (g.head && g.head.getBoundingClientRect().top <= topH + 40) current = g;
       else break;
     }
+    this.setCurrent(current);
+  }
+
+  setCurrent(current) {
     if (current !== this.current) {
       if (this.current && this.current.railItem) this.current.railItem.removeAttribute('aria-current');
       this.current = current;

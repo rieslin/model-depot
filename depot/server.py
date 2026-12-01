@@ -590,9 +590,10 @@ class Server:
             return json.dumps([data["setup_done"], data["folders"], data["civitai"], data["network"],
                                data["library_dir"], data["hashing"]], sort_keys=True)
 
+        # The settings page saves each section as it is changed: only the sections sent are checked.
         before = working_parts()
         reader_before = json.dumps(self.cfg.data["reader"], sort_keys=True)
-        problems = self.cfg.update(changes)
+        problems = self.cfg.update(changes, scope=set(changes))
         if problems:
             lang = self.lang(request)
             err = ApiError(400, "bad_settings", "err.bad_settings")

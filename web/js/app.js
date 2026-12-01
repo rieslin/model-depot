@@ -7,7 +7,7 @@ import { loadStrings, setLang, currentLang, languages, textIn, t } from './i18n.
 import { openAbout } from './about.js';
 import { IntakeDrawer } from './intake.js';
 import { Library } from './library.js';
-import { previewLook, setLooks, showSaved } from './look.js';
+import { keepLook, previewLook, setLooks, showSaved } from './look.js';
 import { renderInventory, stopInventory } from './inventory.js';
 import { renderSetup } from './setup.js';
 import { icon, setServerState } from './ui.js';
@@ -95,9 +95,8 @@ function draw() {
     return;
   }
   const r = route();
-  if (r.view !== 'settings' && r.view !== 'setup') showSaved();     // left the settings without saving a new look
   if (previewLang && r.view !== 'settings') {
-    // left the settings without saving: back to the saved language
+    // left the settings while the language chosen there was not saved (saving it failed): back to the saved one
     previewLang = false;
     if (state.language && currentLang() !== state.language) {
       setLang(state.language);
@@ -143,6 +142,17 @@ function draw() {
       mountWindowButtons();
     },
     previewLook,
+    showSaved,
+    // a section of the settings page was saved: the page's copy of the settings follows, and the page stays
+    onChanged: (r) => {
+      state.config = r.config;
+      state.configured = r.configured;
+      state.config_problem = false;
+      if (r.config.language) state.language = r.config.language;
+      previewLang = currentLang() !== state.language;
+      keepLook(r.config.appearance);
+    },
+    // the first-run setup is saved as a whole by its button, and the library opens
     onSaved: async () => {
       await loadState();
       previewLang = false;
@@ -153,7 +163,6 @@ function draw() {
       if (location.hash === '#/') draw();
       else location.hash = '#/';
     },
-    onCancel: () => { location.hash = '#/'; },
   });
 }
 

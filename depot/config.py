@@ -437,10 +437,12 @@ class Config:
         return self.data["reader"]["install_dir"] or os.path.join(self.paths.root, "llm")
 
     # ---- changing -------------------------------------------------------------------------------------------------
-    def update(self, changes):
+    def update(self, changes, scope=None):
         """Lay `changes` over the current settings. Returns the problems found; nothing is kept if there are any.
 
         Key fields left empty mean "unchanged": the page never receives the stored keys, so it cannot send them back.
+        With `scope` (top-level names), only problems in those sections count: the settings page saves one section at a
+        time, and a problem in another one (a local model's file moved away since) must not stop it.
         """
         changes = copy.deepcopy(changes) if isinstance(changes, dict) else {}
         civ = changes.get("civitai")
@@ -460,6 +462,8 @@ class Config:
         else:
             base = self.data
         merged, problems = normalize(_merge(base, changes))
+        if scope is not None:
+            problems = [p for p in problems if p[0].split(".")[0] in scope]
         if not problems:
             self.data = merged
             advanced.use(self.data["advanced"])

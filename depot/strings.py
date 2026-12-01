@@ -364,7 +364,6 @@ STRINGS = {
     "setup.data_dir": ("数据文件夹（设置与资料）：{path}", "Data folder (settings and records): {path}"),
     "setup.saving": ("正在保存…", "Saving…"),
     "setup.save_first": ("保存并开始扫描", "Save and start scanning"),
-    "setup.save": ("保存", "Save"),
     # the program's own updates, in the Windows app (web/js/update.js; the user's choice of the drafts, 2026-11-28)
     "upd.title": ("程序更新", "Updates"),
     "upd.mode_notify": ("有新版本时提示", "Notify when a new version is available"),
@@ -574,6 +573,7 @@ STRINGS = {
     "lib.language": ("界面语言", "Interface language"),
     "fam.unknown": ("基础模型不明", "Base model unknown"),
     "fam.code_unknown": ("N/A", "N/A"),
+    "fam.other": ("其他", "Other"),
 
     # ---- the detail panel -----------------------------------------------------------------------------------------
     "dos.empty": ("选择模型，查看示例图与资料。", "Select a model to see its examples and details."),

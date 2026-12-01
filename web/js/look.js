@@ -70,8 +70,12 @@ export function setLooks(catalog, appearance) {
   apply(saved);
 }
 
-// the settings page shows a choice before it is saved; showSaved() goes back to the saved one
+// The settings page shows a choice at once and saves it: keepLook() records it once saved (what is shown is left as it
+// is, so a choice made in the meantime is not undone); showSaved() goes back to the saved one when saving failed.
 export function previewLook(choice) { apply({ ...saved, ...choice }); }
-export function showSaved() { if (shown !== saved) apply(saved); }
+export function keepLook(appearance) {
+  saved = { theme: (appearance && appearance.theme) || 'system', background: (appearance && appearance.background) || '' };
+}
+export function showSaved() { apply(saved); }
 
 darkQuery.addEventListener('change', () => { if (shown) apply(shown); });

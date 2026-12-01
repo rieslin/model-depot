@@ -361,13 +361,13 @@ namespace ModelDepot
         public override bool ShowTrayMenu(KitContext c, Point at)
         {
             FollowLanguage();
-            new DepotMenu(new[] { T("tray.open"), T("tray.exit") }, new Action[] { c.ShowWindow, Exit }, Look.DpiAtCursor()).Open();
+            new DepotMenu(new[] { T("tray.open"), T("tray.exit") }, new Action[] { c.ShowWindow, Exit }, Look.DpiAtCursor(), Palette.Of(c.State)).Open();
             return true;
         }
 
         void Exit()
         {
-            if (!DepotDialog.Ask(ctx.Window, T("exit.title"), T("exit.body"), T("exit.ok"), T("common.cancel"))) return;
+            if (!DepotDialog.Ask(ctx.Window, T("exit.title"), T("exit.body"), T("exit.ok"), T("common.cancel"), Palette.Of(ctx.State))) return;
             stopProgram = true;
             ctx.Quit();
         }

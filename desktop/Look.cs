@@ -1,22 +1,65 @@
 using System;
 using System.Drawing;
 using System.Drawing.Drawing2D;
+using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
+using AppBase.Kit;
 
 namespace ModelDepot
 {
-    // The window's own pieces drawn the way the page draws its own (DESIGN.md): paper ground, ink, square corners, the
-    // body face, and buttons as the page's buttons are (a solid ink one for the action, a line one for cancelling). The
-    // notification area's menu and the window's few questions use them, instead of Windows's grey ones.
+    // The colours of the look in use, as the page has them (web/js/look.js): the panel the dialogs and drawers sit on,
+    // the ink, and what is mixed from the two.
+    sealed class Palette
+    {
+        public Color Panel, Ink, Ink3, InkHover, OnInk, Rule;
+        public bool Dark;
+
+        // The grey background's two sets (catalog/looks.json "grey", the default), for a question asked before the page has
+        // told the window its colours (the first start).
+        static readonly string[] GreyLight = { "#d8d8d8", "#e5e5e5", "#1c1c1c" };
+        static readonly string[] GreyDark = { "#222222", "#2b2b2b", "#f2f2f2" };
+
+        // The look the page last told the window (shell.setChrome, kept by the kernel in state.json: the scheme, the
+        // ground, the panel and the ink of the background and theme chosen in the settings); else the grey background
+        // in the light or dark Windows is set to.
+        public static Palette Of(KitJsonObject state)
+        {
+            KitJsonObject told = null;
+            if (state != null && state.TryGetValue("chrome", out var c)) told = c as KitJsonObject;
+            var scheme = told != null && told.TryGetValue("scheme", out var s) ? s as string : null;
+            bool dark = scheme == "dark" || (scheme != "light" && KitWindow.SystemScheme() == "dark");
+            var grey = dark ? GreyDark : GreyLight;
+            Color ground = Read(told, "ground") ?? Parse(grey[0]).Value,
+                panel = Read(told, "chrome") ?? Read(told, "ground") ?? Parse(grey[1]).Value,
+                ink = Read(told, "text") ?? Parse(grey[2]).Value;
+            // the mixes measure up to the sets of looks.json: the third ink about a quarter of the way to the panel,
+            // the rule about four fifths; the hover and the type on ink as look.js makes them
+            return new Palette
+            {
+                Dark = dark, Panel = panel, Ink = ink, Ink3 = Mix(ink, panel, 0.28), Rule = Mix(ink, panel, 0.8),
+                InkHover = Mix(ink, ground, 0.16), OnInk = dark ? ground : Color.White,
+            };
+        }
+
+        static Color? Read(KitJsonObject o, string key) => o != null && o.TryGetValue(key, out var v) ? Parse(v as string) : null;
+
+        static Color? Parse(string hex)
+        {
+            if (hex == null || hex.Length != 7 || hex[0] != '#') return null;
+            if (!int.TryParse(hex.Substring(1), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out var rgb)) return null;
+            return Color.FromArgb(rgb >> 16 & 0xFF, rgb >> 8 & 0xFF, rgb & 0xFF);
+        }
+
+        static Color Mix(Color a, Color b, double t) =>
+            Color.FromArgb((int)Math.Round(a.R + (b.R - a.R) * t), (int)Math.Round(a.G + (b.G - a.G) * t), (int)Math.Round(a.B + (b.B - a.B) * t));
+    }
+
+    // The window's own pieces drawn the way the page draws its own (DESIGN.md): the look's panel and ink, small radii,
+    // the body face, and buttons as the page's buttons are (a solid ink one for the action, a line one for cancelling).
+    // The notification area's menu and the window's few questions use them, instead of Windows's grey ones.
     static class Look
     {
-        public static readonly Color Paper = Color.FromArgb(0xf3, 0xf3, 0xf2);
-        public static readonly Color Ink = Color.FromArgb(0x16, 0x17, 0x18);
-        public static readonly Color InkHover = Color.FromArgb(0x2b, 0x2e, 0x31);
-        public static readonly Color Ink3 = Color.FromArgb(0x58, 0x5b, 0x5e);
-        public static readonly Color Rule = Color.FromArgb(0xc5, 0xc7, 0xc8);
-
         // A length of the page (96-dpi units) in pixels at a scale.
         public static int Px(double dip, int dpi) => (int)Math.Round(dip * dpi / 96.0);
 
@@ -39,11 +82,20 @@ namespace ModelDepot
         [DllImport("dwmapi.dll")]
         static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int value, int size);
 
-        // Windows 11 rounds the corners of some windows by itself; the archive's corners are square.
-        public static void SquareCorners(IntPtr hwnd)
+        // Windows 11 rounds the window's corners, with its own smoothing and shadow, and draws its edge in the rule's
+        // colour (the page's panels: a 1 px rule, rounded). True when it does; before Windows 11 the corners stay square
+        // and Frame() draws the edge.
+        public static bool Round(IntPtr hwnd, Color edge)
         {
-            int never = 1;  // DWMWCP_DONOTROUND
-            try { DwmSetWindowAttribute(hwnd, 33 /* DWMWA_WINDOW_CORNER_PREFERENCE */, ref never, sizeof(int)); } catch { /* before Windows 11 */ }
+            int round = 2;  // DWMWCP_ROUND
+            try
+            {
+                if (DwmSetWindowAttribute(hwnd, 33 /* DWMWA_WINDOW_CORNER_PREFERENCE */, ref round, sizeof(int)) != 0) return false;
+                int colour = ColorTranslator.ToWin32(edge);
+                DwmSetWindowAttribute(hwnd, 34 /* DWMWA_BORDER_COLOR */, ref colour, sizeof(int));
+                return true;
+            }
+            catch (Exception e) when (e is DllNotFoundException || e is EntryPointNotFoundException) { return false; }
         }
 
         [DllImport("user32.dll")] static extern IntPtr MonitorFromPoint(Point pt, uint flags);
@@ -65,10 +117,11 @@ namespace ModelDepot
             return 96;
         }
 
-        public static void Frame(Graphics g, Size size, int dpi)
+        // The edge where Windows does not draw one: a 1 px rule.
+        public static void Frame(Graphics g, Size size, int dpi, Color rule)
         {
-            int w = Math.Max(1, Px(1.5, dpi));
-            using (var b = new SolidBrush(Ink))
+            int w = Math.Max(1, Px(1, dpi));
+            using (var b = new SolidBrush(rule))
             {
                 g.FillRectangle(b, 0, 0, size.Width, w);
                 g.FillRectangle(b, 0, size.Height - w, size.Width, w);
@@ -76,31 +129,76 @@ namespace ModelDepot
                 g.FillRectangle(b, size.Width - w, 0, w, size.Height);
             }
         }
+
+        public static GraphicsPath Rounded(RectangleF r, float radius)
+        {
+            var p = new GraphicsPath();
+            float d = Math.Min(radius * 2, Math.Min(r.Width, r.Height));
+            p.AddArc(r.X, r.Y, d, d, 180, 90);
+            p.AddArc(r.Right - d, r.Y, d, d, 270, 90);
+            p.AddArc(r.Right - d, r.Bottom - d, d, d, 0, 90);
+            p.AddArc(r.X, r.Bottom - d, d, d, 90, 90);
+            p.CloseFigure();
+            return p;
+        }
+
+        public static void Fill(Graphics g, Color colour, RectangleF r, float radius)
+        {
+            using (var path = Rounded(r, radius))
+            using (var b = new SolidBrush(colour)) g.FillPath(b, path);
+        }
+
+        // A line of a given width inside the rectangle, its corners rounded.
+        public static void Line(Graphics g, Color colour, RectangleF r, float radius, float width)
+        {
+            var inner = RectangleF.Inflate(r, -width / 2, -width / 2);
+            using (var path = Rounded(inner, Math.Max(0, radius - width / 2)))
+            using (var p = new Pen(colour, width)) g.DrawPath(p, path);
+        }
+
+        // The window's edge drawn into a picture of it, for checking the look without the app running: the corners
+        // Windows 11 rounds, cut, and the rule along the edge.
+        public static Bitmap Edged(Bitmap content, int dpi, Color rule)
+        {
+            var bmp = new Bitmap(content.Width, content.Height);
+            using (var g = Graphics.FromImage(bmp))
+            {
+                g.SmoothingMode = SmoothingMode.AntiAlias;
+                float radius = Px(8, dpi);
+                using (var path = Rounded(new RectangleF(0, 0, content.Width, content.Height), radius))
+                using (var brush = new TextureBrush(content)) g.FillPath(brush, path);
+                Line(g, rule, new RectangleF(0, 0, content.Width, content.Height), radius, 1);
+            }
+            return bmp;
+        }
     }
 
-    // The notification area's menu: a paper panel in an ink frame, its lines 36 high, the line under the pointer (or
-    // chosen with the arrow keys) inked as the page's line buttons are under the pointer. It closes when anything else
-    // is clicked, and on Esc.
+    // The notification area's menu: a panel of the look in use, its lines 36 high, the line under the pointer (or chosen
+    // with the arrow keys) inked as the page's line buttons are under the pointer. It closes when anything else is
+    // clicked, and on Esc.
     sealed class DepotMenu : Form
     {
         readonly string[] labels;
         readonly Action[] actions;
         readonly int dpi;
+        readonly Palette look;
         readonly Rectangle[] rows;
         int lit = -1;
+        bool rounded;
 
-        public DepotMenu(string[] labels, Action[] actions, int dpi)
+        public DepotMenu(string[] labels, Action[] actions, int dpi, Palette look)
         {
             this.labels = labels;
             this.actions = actions;
             this.dpi = dpi;
+            this.look = look;
             FormBorderStyle = FormBorderStyle.None;
             AutoScaleMode = AutoScaleMode.None;
             StartPosition = FormStartPosition.Manual;
             ShowInTaskbar = false;
             TopMost = true;
             KeyPreview = true;
-            BackColor = Look.Paper;
+            BackColor = look.Panel;
             DoubleBuffered = true;
             int pad = Px(5), line = Px(36), width = Px(200), gap = Px(9);
             rows = new Rectangle[labels.Length];
@@ -133,7 +231,7 @@ namespace ModelDepot
         protected override void OnHandleCreated(EventArgs e)
         {
             base.OnHandleCreated(e);
-            Look.SquareCorners(Handle);
+            rounded = Look.Round(Handle, look.Rule);
         }
 
         protected override void OnDeactivate(EventArgs e)
@@ -145,20 +243,21 @@ namespace ModelDepot
         protected override void OnPaint(PaintEventArgs e)
         {
             var g = e.Graphics;
+            g.SmoothingMode = SmoothingMode.AntiAlias;
             for (int i = 0; i < rows.Length; i++)
             {
                 if (i > 0)
                 {
                     int y = rows[i].Top - Px(9) / 2 - 1, inset = Px(12);
-                    using (var b = new SolidBrush(Look.Rule)) g.FillRectangle(b, inset, y, Width - 2 * inset, Math.Max(1, Px(1)));
+                    using (var b = new SolidBrush(look.Rule)) g.FillRectangle(b, inset, y, Width - 2 * inset, Math.Max(1, Px(1)));
                 }
-                if (i == lit) using (var b = new SolidBrush(Look.Ink)) g.FillRectangle(b, rows[i]);
+                if (i == lit) Look.Fill(g, look.Ink, rows[i], Px(5));
                 var text = new Rectangle(rows[i].X + Px(16), rows[i].Y, rows[i].Width - Px(32), rows[i].Height);
                 using (var f = Look.Body(labels[i], 13.5, dpi))
-                    TextRenderer.DrawText(g, labels[i], f, text, i == lit ? Color.White : Look.Ink,
+                    TextRenderer.DrawText(g, labels[i], f, text, i == lit ? look.OnInk : look.Ink,
                         TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis);
             }
-            Look.Frame(g, ClientSize, dpi);
+            if (!rounded) Look.Frame(g, ClientSize, dpi, look.Rule);
         }
 
         int RowAt(Point p)
@@ -209,15 +308,14 @@ namespace ModelDepot
             t.Start();
         }
 
-        // For checking the look without the app running.
-        public static Bitmap Picture(string[] labels, int dpi, int litRow)
+        // For checking the look without the app running: the menu with its edge as Windows 11 draws it.
+        public static Bitmap Picture(string[] labels, int dpi, int litRow, Palette look)
         {
-            using (var m = new DepotMenu(labels, new Action[labels.Length], dpi) { lit = litRow })
+            using (var m = new DepotMenu(labels, new Action[labels.Length], dpi, look) { lit = litRow, rounded = true })
+            using (var bmp = new Bitmap(m.Width, m.Height))
             {
-                var bmp = new Bitmap(m.Width, m.Height);
-                m.CreateControl();
                 m.DrawToBitmap(bmp, new Rectangle(Point.Empty, m.Size));
-                return bmp;
+                return Look.Edged(bmp, dpi, look.Rule);
             }
         }
     }
@@ -230,24 +328,27 @@ namespace ModelDepot
         readonly string title, body;
         readonly string[] labels;           // the buttons, left to right; the last one is the action
         readonly int dpi;
+        readonly Palette look;
         Rectangle[] buttons = new Rectangle[0];
         int focus, hover = -1;
+        bool rounded, showFocus;
         Rectangle titleBox, bodyBox;
         Point dragFrom;
 
-        DepotDialog(string title, string body, string[] labels, int dpi)
+        DepotDialog(string title, string body, string[] labels, int dpi, Palette look)
         {
             this.title = title;
             this.body = body;
             this.labels = labels;
             this.dpi = dpi;
+            this.look = look;
             focus = labels.Length > 1 ? 0 : labels.Length - 1;
             FormBorderStyle = FormBorderStyle.None;
             AutoScaleMode = AutoScaleMode.None;
             StartPosition = FormStartPosition.Manual;
             ShowInTaskbar = false;
             KeyPreview = true;
-            BackColor = Look.Paper;
+            BackColor = look.Panel;
             Text = title;
             DoubleBuffered = true;
             Lay();
@@ -296,46 +397,38 @@ namespace ModelDepot
         protected override void OnHandleCreated(EventArgs e)
         {
             base.OnHandleCreated(e);
-            Look.SquareCorners(Handle);
+            rounded = Look.Round(Handle, look.Rule);
         }
 
         protected override void OnPaint(PaintEventArgs e)
         {
             var g = e.Graphics;
-            g.SmoothingMode = SmoothingMode.None;
-            int line = Math.Max(1, Px(1.5));
-            using (var ink = new SolidBrush(Look.Ink))
-            {
-                g.FillRectangle(ink, 0, 0, Width, line);
-                g.FillRectangle(ink, 0, Height - line, Width, line);
-                g.FillRectangle(ink, 0, 0, line, Height);
-                g.FillRectangle(ink, Width - line, 0, line, Height);
-            }
+            g.SmoothingMode = SmoothingMode.AntiAlias;
             var flags = TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix;
-            using (var f = Look.Body(title, 19, dpi, true)) TextRenderer.DrawText(g, title, f, titleBox, Look.Ink, flags);
+            using (var f = Look.Body(title, 19, dpi, true)) TextRenderer.DrawText(g, title, f, titleBox, look.Ink, flags);
             if (!string.IsNullOrEmpty(body))
-                using (var f = Look.Body(body, 13.5, dpi)) TextRenderer.DrawText(g, body, f, bodyBox, Look.Ink3, flags);
+                using (var f = Look.Body(body, 13.5, dpi)) TextRenderer.DrawText(g, body, f, bodyBox, look.Ink3, flags);
             for (int i = 0; i < buttons.Length; i++) PaintButton(g, i);
+            if (!rounded) Look.Frame(g, ClientSize, dpi, look.Rule);
         }
 
+        // The page's .btn: 8 px corners; the action solid ink, the other a 1.5 px rule line, inked under the pointer.
         void PaintButton(Graphics g, int i)
         {
-            var r = buttons[i];
+            RectangleF r = buttons[i];
             bool action = i == buttons.Length - 1, over = i == hover;
-            int line = Math.Max(1, Px(1.5));
-            Color fill = action ? (over ? Look.InkHover : Look.Ink) : (over ? Look.Ink : Look.Paper);
-            Color edge = action && over ? Look.InkHover : Look.Ink;
-            Color text = action || over ? Color.White : Look.Ink;
-            using (var b = new SolidBrush(edge)) g.FillRectangle(b, r);
-            using (var b = new SolidBrush(fill)) g.FillRectangle(b, Rectangle.Inflate(r, -line, -line));
+            float radius = Px(8), line = Math.Max(1f, (float)(1.5 * dpi / 96.0));
+            if (action) Look.Fill(g, over ? look.InkHover : look.Ink, r, radius);
+            else if (over) Look.Fill(g, look.Ink, r, radius);
+            else Look.Line(g, look.Rule, r, radius, line);
             using (var f = Look.Body(labels[i], 14, dpi, true))
-                TextRenderer.DrawText(g, labels[i], f, r, text, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
-            if (i == focus && ContainsFocus)
+                TextRenderer.DrawText(g, labels[i], f, buttons[i], action || over ? look.OnInk : look.Ink,
+                    TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
+            if (i == focus && (ContainsFocus || showFocus))
             {
                 // the page's :focus-visible: a 2 px ink ring, 2 px out
-                int ring = Math.Max(1, Px(2)), gap = Px(2);
-                var o = Rectangle.Inflate(r, gap + ring, gap + ring);
-                using (var p = new Pen(Look.Ink, ring) { Alignment = PenAlignment.Inset }) g.DrawRectangle(p, o.X, o.Y, o.Width - 1, o.Height - 1);
+                float ring = Math.Max(1f, Px(2)), gap = Px(2);
+                Look.Line(g, look.Ink, RectangleF.Inflate(r, gap + ring, gap + ring), radius + gap + ring, ring);
             }
         }
 
@@ -402,11 +495,11 @@ namespace ModelDepot
 
         // Centred on the window when it is in view, else on the screen under the pointer; in front of everything,
         // as it may be asked from the notification area while the window is hidden.
-        static DialogResult Show(Form owner, string title, string body, string[] labels)
+        static DialogResult Show(Form owner, string title, string body, string[] labels, Palette look)
         {
             bool shown = owner != null && owner.Visible && owner.WindowState != FormWindowState.Minimized;
             int dpi = shown ? Look.DpiOf(owner) : Look.DpiAtCursor();
-            using (var d = new DepotDialog(title, body, labels, dpi))
+            using (var d = new DepotDialog(title, body, labels, dpi, look))
             {
                 var area = shown ? owner.Bounds : Screen.FromPoint(Cursor.Position).WorkingArea;
                 d.Location = new Point(area.Left + (area.Width - d.Width) / 2, area.Top + (area.Height - d.Height) / 2);
@@ -415,20 +508,21 @@ namespace ModelDepot
             }
         }
 
-        public static bool Ask(Form owner, string title, string body, string action, string cancel) =>
-            Show(owner, title, body, new[] { cancel, action }) == DialogResult.OK;
+        public static bool Ask(Form owner, string title, string body, string action, string cancel, Palette look) =>
+            Show(owner, title, body, new[] { cancel, action }, look) == DialogResult.OK;
 
-        public static void Tell(Form owner, string title, string body, string ok) => Show(owner, title, body, new[] { ok });
+        public static void Tell(Form owner, string title, string body, string ok, Palette look) => Show(owner, title, body, new[] { ok }, look);
 
-        // For checking the look without the app running: the dialog drawn into a picture at a scale.
-        public static Bitmap Picture(string title, string body, string action, string cancel, int dpi, int hoverButton = -1)
+        // For checking the look without the app running: the dialog drawn into a picture at a scale, with its edge as
+        // Windows 11 draws it and the focus on its first button as it opens.
+        public static Bitmap Picture(string title, string body, string action, string cancel, int dpi, Palette look, int hoverButton = -1)
         {
-            using (var d = new DepotDialog(title, body, cancel == null ? new[] { action } : new[] { cancel, action }, dpi) { hover = hoverButton })
+            using (var d = new DepotDialog(title, body, cancel == null ? new[] { action } : new[] { cancel, action }, dpi, look)
+                { hover = hoverButton, rounded = true, showFocus = true })
+            using (var bmp = new Bitmap(d.Width, d.Height))
             {
-                var bmp = new Bitmap(d.Width, d.Height);
-                d.CreateControl();
                 d.DrawToBitmap(bmp, new Rectangle(Point.Empty, d.Size));
-                return bmp;
+                return Look.Edged(bmp, dpi, look.Rule);
             }
         }
     }
