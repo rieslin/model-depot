@@ -8,7 +8,7 @@ import { familyCode, familyName, familyArch } from './families.js';
 import { mosaicOf, loadImage } from './mosaic.js';
 import { Dossier } from './dossier.js';
 import { maskFrom, pageSetting, levelName, icon, baseName, recall, remember, titleOf } from './ui.js';
-import { decode, snap, onScreen, pace } from './motion.js';
+import { decode, snap, onScreen, pace, SPRING } from './motion.js';
 import { inWindow, tellFamilies } from './desktop.js';
 
 // What the library lists: the models one picks to make an image, under three tabs (the user's choice, 2026-10-20: "the
@@ -366,7 +366,7 @@ export class Library {
     now.classList.add('inking');
     const done = () => { bar.remove(); now.classList.remove('inking'); };
     bar.animate([{ transform: 'translateX(' + (from.left - to.left) + 'px) scaleX(' + (from.width / to.width) + ')' }, { transform: 'none' }],
-      { duration: pace(300), easing: 'cubic-bezier(0.16, 1, 0.3, 1)' }).finished.then(done, done);
+      { duration: pace(SPRING.bouncy.ms), easing: SPRING.bouncy.easing }).finished.then(done, done);
   }
 
   // The tab row scrolls sideways when the window is narrow; a fade at its end says there is more.

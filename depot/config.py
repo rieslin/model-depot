@@ -23,6 +23,8 @@ CIVITAI_SITES = ("https://civitai.red", "https://civitai.com")   # asked in this
 LANGS = ("zh", "en")
 TOKEN_SOURCES = ("none", "value", "env_file")
 NETWORK_MODES = ("system", "direct", "proxy")   # system: the proxy Windows is set to use, read at each request
+THEMES = ("system", "dark", "light")             # system: follows Windows' light or dark setting
+_LOOK_RE = re.compile(r"^[a-z0-9_-]{1,32}$")    # a background's id in catalog/looks.json
 READER_MODES = ("rules", "managed", "endpoint")
 DEFAULT_ENV_VAR = "CIVITAI_TOKEN"     # the variable a .env file is read for, unless the settings name another
 
@@ -42,6 +44,9 @@ def defaults():
         "schema": SCHEMA,
         "setup_done": False,
         "language": "",
+        # the page's colours: light, dark or as Windows is set, over one of the backgrounds of catalog/looks.json
+        # (an empty background is the catalog's default)
+        "appearance": {"theme": "system", "background": ""},
         "server": {"host": DEFAULT_HOST, "port": DEFAULT_PORT},
         "remote_access": {"enabled": False, "key": ""},
         # What the wizard was told about ComfyUI, kept so "read the folders again" needs no retyping.
@@ -172,6 +177,11 @@ def normalize(raw):
 
     if cfg.get("language") not in LANGS:
         cfg["language"] = ""
+
+    look = cfg["appearance"] if isinstance(cfg.get("appearance"), dict) else {}
+    theme = look.get("theme") if look.get("theme") in THEMES else "system"
+    background = str(look.get("background") or "").strip()
+    cfg["appearance"] = {"theme": theme, "background": background if _LOOK_RE.match(background) else ""}
 
     server = cfg["server"] if isinstance(cfg.get("server"), dict) else {}
     host = str(server.get("host") or DEFAULT_HOST).strip()

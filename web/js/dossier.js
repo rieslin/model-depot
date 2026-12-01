@@ -15,10 +15,44 @@ import { mosaicOf, loadImage } from './mosaic.js';
 import { safeFragment } from './sanitize.js';
 import { inLanguage, linesInLanguage } from './lang.js';
 import { maskFrom, pageSetting, serverState, levelName, icon, copyText, recall, remember, titleOf } from './ui.js';
-import { decode, readout, rise, fade, moving, pace, reduced } from './motion.js';
+import { decode, readout, rise, fade, moving, pace, reduced, SPRING } from './motion.js';
 
 const HERO_ASPECT = 384 / 330;
-const ARRIVAL = 640;          // the arrival's length at a pace of 1: the sixth part starts at 400 and rises for 240
+// the arrival's length at a pace of 1: the sixth part starts at 400 and rises on the snappy spring
+const ARRIVAL = 400 + SPRING.snappy.ms;
+
+// The flowing colour behind the dossier's top: four colours of the example in view, one from each quarter (the most
+// colourful there, away from black and white), their lightness held within a band of the theme so that the text over
+// them keeps its contrast. Read from a 24 by 24 copy of the picture.
+const FLOW_LIGHT = [0.78, 0.86];      // the band in a light set
+const FLOW_DARK = [0.2, 0.32];        // the band in a dark set
+function flowColours(source, light) {
+  const c = document.createElement('canvas');
+  c.width = 24; c.height = 24;
+  const g = c.getContext('2d', { willReadFrequently: true });
+  g.drawImage(source, 0, 0, 24, 24);
+  const d = g.getImageData(0, 0, 24, 24).data;
+  const best = [null, null, null, null];
+  for (let i = 0; i < d.length; i += 4) {
+    const [r, gg, b] = [d[i] / 255, d[i + 1] / 255, d[i + 2] / 255];
+    const mx = Math.max(r, gg, b), mn = Math.min(r, gg, b), l = (mx + mn) / 2;
+    const s = mx === mn ? 0 : (mx - mn) / (l > 0.5 ? 2 - mx - mn : mx + mn);
+    const score = s * (1 - Math.abs(l - 0.5));
+    const p = i / 4, q = Math.floor((p % 24) / 12) + 2 * Math.floor(p / 24 / 12);
+    if (!best[q] || score > best[q].score) {
+      let hh = 0;
+      if (mx !== mn) {
+        const k = mx - mn;
+        hh = (mx === r ? (gg - b) / k + (gg < b ? 6 : 0) : mx === gg ? (b - r) / k + 2 : (r - gg) / k + 4) * 60;
+      }
+      best[q] = { score, hh, s };
+    }
+  }
+  const [lo, hi] = light ? FLOW_LIGHT : FLOW_DARK;
+  return best.map((x) => `hsl(${Math.round(x.hh)} ${Math.round(Math.min(x.s, 0.7) * 100)}% ${Math.round((lo + hi) / 2 * 100)}%)`);
+}
+let flowOwner = null;           // the dossier on the page: the look changing repaints its colours
+document.addEventListener('look', () => { if (flowOwner) flowOwner.paintFlow(true); });
 const KEY_OPTIONAL = 'md.trig_optional';       // '1': the one-click copy takes the optional trigger words too
 const KEY_INFO = 'md.viewer_info';             // '0': the larger view hides the panel of the example's settings
 const KEY_OTHER = 'md.other_params';           // '1': that panel's "Other settings" is kept open
@@ -322,6 +356,9 @@ export class Dossier {
     this.actionNote = null;         // {sha, text, bad}: under the buttons (the details saved)
     this.adding = false;
     this.coverBusy = false;
+    this.flow = h('div', { class: 'dos-flow', 'aria-hidden': 'true' }, h('i'), h('i'), h('i'), h('i'));
+    this.flowSource = '';           // the picture the flowing colour was taken from
+    flowOwner = this;
     this.viewer = document.getElementById('viewer');
     this.viewer.addEventListener('keydown', (e) => {
       if (e.key === 'ArrowLeft') { e.preventDefault(); this.step(-1, true); }
@@ -531,9 +568,13 @@ export class Dossier {
         now.replaceWith(was);
       }
     }
-    fill(this.root,
+    // the flowing colour stays on the page through a redraw: taken off and put back, its drift would start over
+    for (const child of [...this.root.children]) if (child !== this.flow) child.remove();
+    if (this.flow.parentNode !== this.root) this.root.prepend(this.flow);
+    this.root.append(
       h('div', { class: 'dos-close' }, h('button', { type: 'button', onclick: () => this.ctx.onClose() }, icon('i-x'), t('dos.close'))),
       body);
+    this.paintFlow();
     if (keepScroll) this.root.scrollTop = scroll;
     const strip = body.querySelector(':scope > .dos-thumbs');
     if (strip && oldStrip) strip.scrollLeft = left;
@@ -544,6 +585,24 @@ export class Dossier {
     else if (this.decodeNext) decode(body.querySelector('.dos-hero img'));
     this.decodeNext = false;
     this.playHero();      // a redraw keeps the hero by moving it, and the browser pauses a video taken off the page
+  }
+
+  // The flowing colour from the example in view (a masked one gives the colours of its mosaic); none without a picture.
+  paintFlow(again) {
+    const source = this.root.querySelector(':scope > .dossier-body .dos-hero img, :scope > .dossier-body .dos-hero canvas:not(.decode-px)');
+    const key = source ? (source.currentSrc || source.src || 'canvas:' + (this.detail && this.detail.sha256) + this.index) : '';
+    if (key === this.flowSource && !again) return;
+    this.flowSource = key;
+    const blobs = [...this.flow.children];
+    if (!source) { for (const b of blobs) b.style.removeProperty('--c'); return; }
+    const paint = () => {
+      if (this.flowSource !== key) return;
+      let colours;
+      try { colours = flowColours(source, document.documentElement.dataset.scheme === 'light'); } catch (e) { return; }
+      blobs.forEach((b, i) => b.style.setProperty('--c', colours[i]));
+    };
+    if (source instanceof HTMLCanvasElement || (source.complete && source.naturalWidth)) paint();
+    else source.addEventListener('load', paint, { once: true });
   }
 
   sourceText() {

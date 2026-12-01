@@ -5,6 +5,7 @@
   "kit.guard_stopped": "Model Depot 多次意外退出，已不再自动重新打开。",
   "error.internal": "发生内部错误。",
   "theme.light": "浅色",
+  "theme.dark": "深色",
   "loader.app_starting": "正在启动 Model Depot…",
   "loader.loader_long": "启动所需时间较平常更长，Model Depot 仍在启动。",
   "loader.app_failed": "Model Depot 未能启动。",

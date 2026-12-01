@@ -1,0 +1,26 @@
+{
+  "_about": "The backgrounds offered under Settings > Appearance, in order; the first is the default. Each has a dark and a light set (a set marked single has one, used in either theme). grey, green, oxblood and ink are ZEUS MUSiC's and ZEUS ANiME's; night is the Forge-like set Image Atelier took. The page derives its colours from a set: bg the working surface, panel the bars, the index, the dossier and the blocks, raised the cards and fields, raised2 a picture not yet arrived and the lit index item, line and line2 the rules, ink to ink3 the three steps of text. A data folder's catalog\\looks.json may add or change sets; its names come from the strings (look.<id>) or from its own name_zh and name_en.",
+  "default": "grey",
+  "looks": {
+    "grey": {
+      "dark": { "bg": "#222222", "panel": "#2b2b2b", "raised": "#323232", "raised2": "#383838", "line": "#3a3a3a", "line2": "#474747", "ink": "#f2f2f2", "ink2": "#c6c6c6", "ink3": "#aaaaaa" },
+      "light": { "bg": "#d8d8d8", "panel": "#e5e5e5", "raised": "#dedede", "raised2": "#d6d6d6", "line": "#d3d3d3", "line2": "#bcbcbc", "ink": "#1c1c1c", "ink2": "#414141", "ink3": "#555555" }
+    },
+    "green": {
+      "dark": { "bg": "#0f2622", "panel": "#14302b", "raised": "#183832", "raised2": "#1d3f38", "line": "#23413a", "line2": "#2f4f47", "ink": "#f2f2f2", "ink2": "#bcc9bf", "ink3": "#9db0a5" },
+      "light": { "bg": "#d5dbd0", "panel": "#e3e7de", "raised": "#dce1d7", "raised2": "#d5dbd0", "line": "#d0d6cc", "line2": "#b9c2b5", "ink": "#14231f", "ink2": "#3c4d46", "ink3": "#52635b" }
+    },
+    "oxblood": {
+      "dark": { "bg": "#281114", "panel": "#34171b", "raised": "#3e1d22", "raised2": "#472328", "line": "#49262c", "line2": "#5a3339", "ink": "#f2f2f2", "ink2": "#d5c3bf", "ink3": "#b9a29e" },
+      "light": { "bg": "#e3d5d0", "panel": "#eee3df", "raised": "#e8dbd6", "raised2": "#e1d2ce", "line": "#ddcfca", "line2": "#c9b6b0", "ink": "#2a1417", "ink2": "#533a3d", "ink3": "#6b5053" }
+    },
+    "ink": {
+      "dark": { "bg": "#101c30", "panel": "#16243b", "raised": "#1b2a44", "raised2": "#20314d", "line": "#263755", "line2": "#33466a", "ink": "#f2f2f2", "ink2": "#bfcadb", "ink3": "#a1afc6" },
+      "light": { "bg": "#d3dae4", "panel": "#e1e6ed", "raised": "#d9dfe8", "raised2": "#d2d9e3", "line": "#cdd4df", "line2": "#b5bfce", "ink": "#121c2c", "ink2": "#37445a", "ink3": "#4c5a71" }
+    },
+    "night": {
+      "single": true,
+      "dark": { "bg": "#0d111b", "panel": "#141a27", "raised": "#1f2737", "raised2": "#2a3447", "line": "#263042", "line2": "#3a465c", "ink": "#d8dce4", "ink2": "#bcc3cf", "ink3": "#a3abba" }
+    }
+  }
+}

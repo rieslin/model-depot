@@ -7,6 +7,7 @@ import { loadStrings, setLang, currentLang, languages, textIn, t } from './i18n.
 import { openAbout } from './about.js';
 import { IntakeDrawer } from './intake.js';
 import { Library } from './library.js';
+import { previewLook, setLooks, showSaved } from './look.js';
 import { renderInventory, stopInventory } from './inventory.js';
 import { renderSetup } from './setup.js';
 import { icon, setServerState } from './ui.js';
@@ -24,6 +25,7 @@ let previewLang = false;    // the settings page shows a language that is not sa
 
 async function loadState() {
   state = await api('GET', '/api/ui/state');
+  setLooks(state.looks, state.config && state.config.appearance);
   setServerState(state);
   setUpdatable(state.updatable);
 }
@@ -93,6 +95,7 @@ function draw() {
     return;
   }
   const r = route();
+  if (r.view !== 'settings' && r.view !== 'setup') showSaved();     // left the settings without saving a new look
   if (previewLang && r.view !== 'settings') {
     // left the settings without saving: back to the saved language
     previewLang = false;
@@ -139,6 +142,7 @@ function draw() {
       if (intake) intake.relabel();
       mountWindowButtons();
     },
+    previewLook,
     onSaved: async () => {
       await loadState();
       previewLang = false;

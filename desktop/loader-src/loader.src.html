@@ -18,14 +18,15 @@
    folds up, the block is wiped away to the right, and the bar stays where the page will draw it. */
 .stage { position: fixed; left: 0; right: 0; top: 76px; bottom: 0; display: grid; place-content: center; justify-items: center; }
 .emblem { display: flex; align-items: center; gap: var(--gut, 20px); }
-.rail { position: relative; width: var(--rw, 106px); background: var(--block); }
+.rail { position: relative; width: var(--rw, 106px); background: var(--block); border: 1px solid var(--rule-soft); border-radius: 14px; padding: 6px 0; }
 .rail ol { margin: 0; padding: 0; list-style: none; }
-.rail li { display: flex; align-items: center; height: var(--ih, 58px); padding: 0 0 0 var(--ip, 18px); border-bottom: 1px solid var(--block-rule);
+.rail li { display: flex; align-items: center; height: var(--ih, 58px); margin: 0 7px; padding: 0 0 0 calc(var(--ip, 18px) - 7px); border-radius: 8px;
   font: 700 var(--ic, 19px)/1 var(--code); letter-spacing: 0.03em; color: var(--on-block); }
 .rail li:last-child { border-bottom: 0; }
 .dia { position: absolute; top: 0; right: calc(var(--d, 20px) / -2); width: var(--d, 20px); height: var(--d, 20px); margin-top: calc(var(--d, 20px) / -2); will-change: transform; }
-.dia::before { content: ""; position: absolute; inset: 15%; background: var(--red); transform: rotate(45deg); }
-.blk { width: var(--bw, 440px); padding: var(--bp, 22px 28px 20px); background: var(--block); color: var(--on-block); }
+.dia::before { content: ""; position: absolute; inset: 15%; background: var(--here); transform: rotate(45deg); }
+.blk { width: var(--bw, 440px); padding: var(--bp, 22px 28px 20px); background: var(--block); color: var(--on-block); border: 1px solid var(--rule-soft); border-radius: 14px;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.16); }
 .blk .code { margin: 0; font: 700 var(--D, 62px)/0.84 var(--code); letter-spacing: 0.24em; text-transform: uppercase; white-space: nowrap; }
 .blk .meta { margin: var(--mg, 18px) 0 0; font: 600 var(--mf, 13px)/1.3 var(--code); letter-spacing: 0.22em; text-transform: uppercase;
   color: var(--on-block-meta); white-space: nowrap; }
@@ -46,6 +47,9 @@
 <script>
 (() => {
   const L = LOADER;
+  // the index item lit as the diamond reaches it moves between these two (shell.css, light or dark as Windows is set)
+  const token = (name, fallback) => getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback;
+  const BLOCK = token("--block", "#e5e5e5"), BLOCK_LIT = token("--block-lit", "#d5d5d5");
   // the base models of the user's library, as its index showed them the last time (the window passes them in
   // LOADER_FAMILIES: [code, name, architecture]); before the library was ever shown, a few current ones
   // (LOADER_DEFAULT_FAMILIES, which make.py writes from depot/catalog/families.json). A short list, as the draft has
@@ -109,8 +113,7 @@
     const lit = L.ramp(w.c, 0.1, 0.22);    // the item reached lights as the diamond arrives (the app's 0.12 s)
     items.forEach((li, i) => {
       const a = i === w.cur ? lit : i === w.prev && w.prev !== w.cur ? 1 - lit : 0;
-      li.style.background = a > 0 ? L.mix("#161718", "#34383d", a) : "";
-      li.style.color = a > 0.5 ? "#ffffff" : "";
+      li.style.background = a > 0 ? L.mix(BLOCK, BLOCK_LIT, a) : "";
     });
     // the block: the old code is wiped away to the right, the new one read out from the left
     if (w.c < OUT[1]) {

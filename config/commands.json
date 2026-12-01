@@ -7,6 +7,7 @@
     "settings.set",
     "shell.window",
     "shell.windowChanged",
+    "shell.setChrome",
     "update.check",
     "update.download",
     "update.apply",

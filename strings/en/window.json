@@ -5,6 +5,7 @@
   "kit.guard_stopped": "Model Depot quit unexpectedly several times and will no longer reopen automatically.",
   "error.internal": "An internal error occurred.",
   "theme.light": "Light",
+  "theme.dark": "Dark",
   "loader.app_starting": "Starting Model Depot…",
   "loader.loader_long": "This is taking longer than usual. Model Depot is still starting.",
   "loader.app_failed": "Model Depot could not start.",

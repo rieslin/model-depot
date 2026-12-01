@@ -19,6 +19,32 @@ const T = { readout: 300, rise: 240, snap: 150, fade: 180, quiet: 160 };
 const EASE = 'cubic-bezier(0.16, 1, 0.3, 1)';
 const EASE_READOUT = 'cubic-bezier(0.25, 1, 0.5, 1)';
 
+// Springs, as ZEUS MUSiC's and ZEUS ANiME's (the user's choice of the drafts): a unit mass pulled to its
+// place by stiffness k against damping c, from rest, sampled into a CSS linear() curve that lasts until it settles.
+// snappy barely passes its mark (the dossier's parts, a card under the pointer), bouncy passes it and comes back (the
+// tab's red line, the index's diamond, the chosen card's notch), soft has no overshoot (the drawers). Written on the
+// root as --sp-<name> and --sp-<name>-ms for app.css; design constants, kept here with the motion they shape.
+function spring(k, c) {
+  let x = 0, v = 0, t = 0, still = 0;
+  const dt = 1 / 240, points = [0];
+  while (t < 2.4) {
+    v += (-k * (x - 1) - c * v) * dt;
+    x += v * dt;
+    t += dt;
+    if (Math.round(t * 240) % 4 === 0) points.push(+x.toFixed(4));
+    if (Math.abs(1 - x) < 0.0015 && Math.abs(v) < 0.02) { if (++still > 12) break; } else still = 0;
+  }
+  points.push(1);
+  return { easing: `linear(${points.join(', ')})`, ms: Math.round(t * 1000) };
+}
+export const SPRING = { snappy: spring(340, 34), bouncy: spring(300, 21), soft: spring(190, 27.5) };
+if (CSS.supports('transition-timing-function', SPRING.soft.easing)) {
+  for (const [name, s] of Object.entries(SPRING)) {
+    document.documentElement.style.setProperty(`--sp-${name}`, s.easing);
+    document.documentElement.style.setProperty(`--sp-${name}-ms`, s.ms + 'ms');
+  }
+}
+
 export function reduced() {
   return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 }
@@ -136,23 +162,23 @@ export function readout(el, delay = 0, { duration = T.readout } = {}) {
     { duration: pace(duration), delay: pace(delay), easing: EASE_READOUT });
 }
 
-// A section rising a few pixels into place as it appears.
-export function rise(el, delay = 0, { duration = T.rise } = {}) {
+// A section rising into place as it appears, on the snappy spring.
+export function rise(el, delay = 0) {
   if (!el) return;
   if (reduced()) { quietly(el, delay); return; }
-  play(el, [{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none' }],
-    { duration: pace(duration), delay: pace(delay), easing: EASE });
+  play(el, [{ opacity: 0, transform: 'translateY(16px)' }, { opacity: 1, transform: 'none' }],
+    { duration: pace(SPRING.snappy.ms), delay: pace(delay), easing: SPRING.snappy.easing });
 }
 
-// The notch of the chosen card snapping on, from larger and clear into place.
+// The notch of the chosen card snapping on, from larger and clear into place, on the bouncy spring.
 export function snap(card) {
   if (!card) return;
   if (reduced()) {
     play(card, [{ opacity: 0 }, { opacity: 1 }], { duration: T.quiet, easing: 'ease-out', pseudoElement: '::after' });
     return;
   }
-  play(card, [{ opacity: 0, transform: 'scale(1.9)', easing: EASE }, { opacity: 1, offset: 0.4 }, { opacity: 1, transform: 'none' }],
-    { duration: pace(T.snap), pseudoElement: '::after' });
+  play(card, [{ opacity: 0, transform: 'scale(2.1)' }, { opacity: 1, offset: 0.3 }, { opacity: 1, transform: 'none' }],
+    { duration: pace(SPRING.bouncy.ms), easing: SPRING.bouncy.easing, pseudoElement: '::after' });
 }
 
 // Something that only appears: a masked picture's mosaic.

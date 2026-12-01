@@ -2,7 +2,8 @@
 // network route. Nothing is saved until the button at the bottom is pressed.
 import { api } from './api.js';
 import { h, fill, formatBytes } from './dom.js';
-import { t, textIn, languages } from './i18n.js';
+import { t, textIn, languages, currentLang } from './i18n.js';
+import { lookDefault, lookList } from './look.js';
 import { pickPath } from './picker.js';
 import { pageSetting } from './ui.js';
 import { onUpdates, setUpdateMode, takeGoto, updateMode, updateSection } from './update.js';
@@ -10,11 +11,16 @@ import { onUpdates, setUpdateMode, takeGoto, updateMode, updateSection } from '.
 const SOURCE_KEYS = { builtin: 'setup.source_builtin', extra: 'setup.source_extra', output: 'setup.source_output', unlisted: 'setup.source_unlisted',
   manual: 'setup.source_manual', saved: 'setup.source_saved' };
 const INSTALLING = ['starting', 'downloading', 'extracting', 'verifying', 'configuring'];      // a download of the local model under way
+const THEMES = { system: 'setup.theme_system', dark: 'setup.theme_dark', light: 'setup.theme_light' };
+// the shipped backgrounds' names; one a data folder adds carries its own (catalog/looks.json name_zh, name_en)
+const LOOK_NAMES = { grey: 'look.grey', green: 'look.green', oxblood: 'look.oxblood', ink: 'look.ink', night: 'look.night' };
 
 export function renderSetup(root, ctx) {
   const cfg = ctx.state.config;
   const form = {
     language: ctx.lang,
+    theme: (cfg.appearance && cfg.appearance.theme) || 'system',
+    background: (cfg.appearance && cfg.appearance.background) || lookDefault(),
     comfyDir: cfg.comfyui.dir || '',
     modelsDir: '',
     detection: null,
@@ -207,6 +213,7 @@ export function renderSetup(root, ctx) {
       await api('PUT', '/api/ui/config', {
         setup_done: true,
         language: form.language,
+        appearance: { theme: form.theme, background: form.background },
         comfyui: { dir: form.comfyDir, models_dir: form.detection ? form.detection.models_dir : cfg.comfyui.models_dir },
         folders: form.folders.map((f) => ({ path: f.path, comfy_type: f.comfy_type, enabled: !!f.enabled })),
         civitai: { token_source: form.tokenSource, token: form.token, env_file: form.envFile, env_var: form.envVar },
@@ -460,6 +467,27 @@ export function renderSetup(root, ctx) {
     ];
   }
 
+  // ---- appearance: shown at once, kept when the page is saved ----------------------------------------------------
+  function appearanceSection() {
+    const looks = lookList();
+    const current = looks.find((l) => l.id === form.background) || looks[0];
+    const single = Boolean(current && current.single);
+    const choose = (change) => { Object.assign(form, change); if (ctx.previewLook) ctx.previewLook({ theme: form.theme, background: form.background }); draw(); };
+    const name = (l) => (LOOK_NAMES[l.id] ? t(LOOK_NAMES[l.id]) : l['name_' + currentLang()] || l.name_en || l.id);
+    const theme = (value) => h('button', { type: 'button', 'aria-pressed': String(!single && form.theme === value), disabled: single,
+      onclick: () => choose({ theme: value }) }, t(THEMES[value]));
+    return [
+      h('h2', null, t('setup.appearance')),
+      h('div', { class: 'field' }, h('span', null, t('setup.theme')),
+        h('div', { class: 'seg', role: 'group', 'aria-label': t('setup.theme') }, Object.keys(THEMES).map(theme))),
+      h('div', { class: 'field' }, h('span', null, t('setup.background')),
+        h('div', { class: 'swatches', role: 'group', 'aria-label': t('setup.background') }, looks.map((l) =>
+          h('button', { class: 'swatch', type: 'button', 'aria-pressed': String(l.id === (current && current.id)), onclick: () => choose({ background: l.id }),
+            style: `--sw-light: ${l.single ? l.dark.raised : l.light.bg}; --sw-dark: ${l.dark.panel}` },
+            h('i', { 'aria-hidden': 'true' }), name(l))))),
+    ];
+  }
+
   function draw() {
     const comfyInput = h('input', { type: 'text', value: form.comfyDir, placeholder: t('setup.comfy_placeholder'),
       oninput: (e) => { form.comfyDir = e.target.value; } });
@@ -480,6 +508,8 @@ export function renderSetup(root, ctx) {
       h('div', { class: 'field' },
         h('select', { onchange: (e) => { form.language = e.target.value; ctx.setLanguage(e.target.value); draw(); } },
           languages().map((lang) => h('option', { value: lang, selected: form.language === lang }, textIn(lang, 'meta.lang_name'))))),
+
+      ctx.firstRun ? null : appearanceSection(),
 
       h('h2', null, t('setup.models')),
       h('h3', null, t('setup.comfy_heading')),

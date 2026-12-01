@@ -442,6 +442,7 @@ class Server:
             # the names a card's sampler and scheduler are chosen from when it is edited (ComfyUI's)
             "samplers": list(card_samples.COMFY_SAMPLERS), "schedulers": list(card_samples.COMFY_SCHEDULERS),
             "families": families,
+            "looks": catalog.load("looks"),
             # an installation that the window can update in parts: the setup's record of the installed parts is there
             # (install.json "parts"); a copy run from its repository has none, and the page shows nothing of updates
             "updatable": isinstance(paths_mod.install_info().get("parts"), dict),
@@ -579,7 +580,7 @@ class Server:
 
     async def ui_save_config(self, request):
         body = await self._json_body(request)
-        allowed = ("language", "folders", "comfyui", "civitai", "network", "hashing", "setup_done", "reader")
+        allowed = ("language", "appearance", "folders", "comfyui", "civitai", "network", "hashing", "setup_done", "reader")
         changes = {k: body[k] for k in allowed if k in body}
         if isinstance(changes.get("civitai"), dict):
             changes["civitai"] = {k: v for k, v in changes["civitai"].items()

@@ -5,15 +5,25 @@
       "scheme": "light",
       "label": "theme.light",
       "window": {
-        "ground": "#e7e8e7",
-        "chrome": "#f3f3f2",
-        "chrome_text": "#161718"
+        "ground": "#d8d8d8",
+        "chrome": "#e5e5e5",
+        "chrome_text": "#1c1c1c"
+      }
+    },
+    {
+      "id": "dark",
+      "scheme": "dark",
+      "label": "theme.dark",
+      "window": {
+        "ground": "#222222",
+        "chrome": "#2b2b2b",
+        "chrome_text": "#f2f2f2"
       }
     }
   ],
   "follow_system": {
     "light": "light",
-    "dark": "light"
+    "dark": "dark"
   },
   "default": "light"
 }

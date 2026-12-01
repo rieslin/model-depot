@@ -32,7 +32,17 @@ namespace ModelDepotSetup
     sealed class SetupForm : Form
     {
         const int PageWaitMs = 20000;
-        static readonly Color Paper = Color.FromArgb(0xf3, 0xf3, 0xf2);
+        // the window's ground before the page paints: the page's ground in Windows' light or dark setting (app.css)
+        static readonly Color Paper = AppsDark() ? Color.FromArgb(0x22, 0x22, 0x22) : Color.FromArgb(0xd8, 0xd8, 0xd8);
+        static bool AppsDark()
+        {
+            try
+            {
+                using (var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize"))
+                    return key?.GetValue("AppsUseLightTheme") is int v && v == 0;
+            }
+            catch { return false; }
+        }
         // the system's language, for the message boxes shown when the page cannot be (the page itself follows Engine's Lang)
         static bool Chinese => System.Globalization.CultureInfo.CurrentUICulture.Name.StartsWith("zh", StringComparison.OrdinalIgnoreCase);
         const string Host = "setup.model-depot";

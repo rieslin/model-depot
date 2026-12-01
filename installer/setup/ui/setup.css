@@ -10,16 +10,16 @@ body { background: var(--paper); }
 .win .win-ctl { margin-right: 0; }
 
 .su-head { display: grid; grid-template-columns: auto auto minmax(0, 1fr); align-items: center; padding: 18px 26px;
-  background: var(--block); color: var(--on-block); }
+  background: var(--block); color: var(--on-block); border-bottom: 1px solid var(--rule-soft); }
 .su-head h1 { margin: 0; font: 700 48px/0.84 var(--display); letter-spacing: 0.24em; text-transform: uppercase; }
-.su-head .count { margin-left: 18px; padding-left: 30px; border-left: 1px solid rgb(244 244 243 / 0.42);
+.su-head .count { margin-left: 18px; padding-left: 30px; border-left: 1px solid color-mix(in srgb, var(--on-block) 30%, transparent);
   font: 700 48px/0.84 var(--display); letter-spacing: 0.02em; }
 .su-head .count:empty { display: none; }
 .su-head .meta { grid-column: 1 / -1; margin: 14px 0 0; font: 600 13px/1.3 var(--display); letter-spacing: 0.22em;
-  text-transform: uppercase; color: #dcdedf; }
+  text-transform: uppercase; color: var(--on-block-meta); }
 .su-head .meta .cjk { letter-spacing: 0.04em; }
 
-.su-steps { display: flex; align-items: stretch; gap: 6px; padding: 0 8px; background: var(--paper); border-bottom: 2px solid var(--ink); }
+.su-steps { display: flex; align-items: stretch; gap: 6px; padding: 0 8px; background: var(--paper); border-bottom: 1px solid var(--rule-soft); }
 .su-steps .type-tab { font-size: 16px; padding: 0 18px; cursor: default; }
 .su-steps .type-tab .n { font-size: 16px; }
 .su-steps .type-tab[aria-pressed="true"]::after { bottom: 8px; }

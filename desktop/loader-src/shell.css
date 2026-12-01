@@ -2,16 +2,28 @@
    and the top bar the screen turns into at the hand-over, drawn as the app's page first paints it (web/index.html and
    app.css: the paper bar, its 1 px rule, the wordmark over an empty tagline, the window buttons after a 1 px rule). */
 :root {
-  --ground: #e7e8e7; --paper: #f3f3f2; --stock: #f9f9f8; --well: #d6d8d7; --ph: #ecedec; --dots: #bfc1c3;
-  --ink: #161718; --ink-2: #393b3d; --ink-3: #585b5e; --ink-4: #66696c; --rule: #c5c7c8; --rule-soft: #d5d7d6;
-  --block: #161718; --block-lit: #34383d; --block-rule: #2d3033; --block-line: #45484b; --on-block: #f4f4f3;
-  --on-block-2: #a3a6a9; --on-block-meta: #dcdedf; --mid: #55595d;
-  --red: #e60000; --bad: #a30000; --ink-hover: #2b2e31;
+  /* the default background of the app (catalog/looks.json "grey"), light here and dark below as the system is set,
+     so the screen matches the page that follows it for the default look */
+  --ground: #d8d8d8; --paper: #e5e5e5; --stock: #f1f1f1; --well: #d6d6d6; --ph: #d6d6d6; --dots: #bcbcbc;
+  --ink: #1c1c1c; --ink-2: #414141; --ink-3: #4b4b4b; --ink-4: #555555; --rule: #bcbcbc; --rule-soft: #d3d3d3;
+  --block: #e5e5e5; --block-lit: #d5d5d5; --block-rule: #d3d3d3; --block-line: #bcbcbc; --on-block: #1c1c1c;
+  --on-block-2: #555555; --on-block-meta: #414141; --mid: #555555;
+  --red: #e60000; --here: #e60000; --bad: #a30000; --ink-hover: #3a3a3a; --fg: #000000;
   --mark: "MD Mark", "Chivo", "Segoe UI Black", "Segoe UI", sans-serif;
   --code: "MD Code", "Anaheim", "Bahnschrift SemiCondensed", "Arial Narrow", sans-serif;
   --body: "Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", "Noto Sans SC", system-ui, sans-serif;
   --ease: cubic-bezier(0.16, 1, 0.3, 1);
   color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ground: #222222; --paper: #2b2b2b; --stock: #323232; --well: #383838; --ph: #383838; --dots: #474747;
+    --ink: #f2f2f2; --ink-2: #c6c6c6; --ink-3: #b8b8b8; --ink-4: #aaaaaa; --rule: #474747; --rule-soft: #3a3a3a;
+    --block: #2b2b2b; --block-lit: #383838; --block-rule: #3a3a3a; --block-line: #474747; --on-block: #f2f2f2;
+    --on-block-2: #aaaaaa; --on-block-meta: #c6c6c6; --mid: #aaaaaa;
+    --here: #ff3d2e; --bad: #ff8a80; --ink-hover: #d1d1d1; --fg: #ffffff;
+    color-scheme: dark;
+  }
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; overflow: hidden; }
@@ -32,8 +44,8 @@ body { background: var(--ground); color: var(--ink); font: 400 14px/1.45 var(--b
 .win::before { content: ""; position: absolute; left: -1px; top: 0; bottom: 0; width: 1px; background: var(--rule); opacity: var(--win-rule, 0); }
 .win button { display: grid; place-items: center; width: 46px; height: 100%; padding: 0; border: 0; background: transparent; color: var(--ink-2);
   cursor: default; transition: background 0.12s, color 0.12s; }
-.win button:hover { background: var(--ink); color: #fff; }
-.win button:active { background: var(--ink-2); color: #fff; }
+.win button:hover { background: color-mix(in srgb, var(--fg) 10%, transparent); color: var(--ink); }
+.win button:active { background: color-mix(in srgb, var(--fg) 16%, transparent); color: var(--ink); }
 .win button.close:hover { background: var(--red); color: #fff; }
 .win button.close:active { background: var(--red); filter: brightness(0.88); }
 .win button:focus-visible { outline: 2px solid var(--ink); outline-offset: -4px; }
