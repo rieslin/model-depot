@@ -549,13 +549,14 @@ namespace AppBase.Kit
 
         // Ground of the window and the browser's first frame; dark mode and, with the system title bar, its colours. With a
         // backdrop in effect the window paints black and the browser is transparent, so the material shows wherever the page
-        // leaves it; the ground colour stays the one used without a backdrop.
+        // leaves it; the ground colour stays the one used without a backdrop. Until the first page is shown the window keeps
+        // its ground: an empty material, and with a page-drawn title bar the system's caption buttons, would show otherwise.
         void ApplyChrome()
         {
             var dark = (chrome["scheme"] as string) == "dark";
             var ground = Parse(chrome, "ground") ?? (dark ? FallbackDarkGround() : SystemColors.Window);
             var material = "none";
-            if (backdropWanted != "none")
+            if (backdropWanted != "none" && !firstLoad)
             {
                 if (BackdropPossible()) material = backdropWanted;
                 else NoteBackdrop(backdropWanted + " is not available on this system (Windows build " + KitNative.WindowsBuild().ToString(CultureInfo.InvariantCulture) + ")");
@@ -771,6 +772,7 @@ namespace AppBase.Kit
                 app.Log.Write("navigation failed: " + Web.CoreWebView2.Source + " " + e.WebErrorStatus);
             if (!firstLoad) return;
             firstLoad = false;
+            if (backdropWanted != "none") ApplyChrome();
             Web.Visible = true;
             if (!offscreen) Web.Focus();    // keys go to the page straight away
         }

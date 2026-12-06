@@ -8,13 +8,17 @@ The suggestion is counted on this computer, from the library itself (no AI model
   3. a subfolder named after the base model ("PONY", "Illustrious", "ILXL");
   4. the folder of this type that holds the most models of the type;
   5. the first folder of this type in the settings.
+
+Upscaling models are kept apart from the base models when ComfyUI is set up for it: the settings folders directly inside
+a folder named advanced downloads.upscale_folder ("upscale") take the upscaling models of their type, and only those.
+A type without such a folder places its upscaling models like any other file.
 """
 import json
 import os
 import re
 import uuid
 
-from . import catalog, kinds
+from . import advanced, catalog, kinds
 from .families import UNKNOWN
 
 _RESERVED = {"con", "prn", "aux", "nul"} | {"com%d" % i for i in range(1, 10)} | {"lpt%d" % i for i in range(1, 10)}
@@ -84,6 +88,60 @@ def roots(cfg, comfy_type=None):
     return [r for r in out if os.path.isdir(r["path"]) and (wanted is None or wanted in r["comfy_types"])]
 
 
+def upscaler(comfy_type, family=None):
+    """True for an upscaling model: a file of a type that holds only upscalers (advanced downloads.upscale_types), or of
+    a base-model family that upscales whatever its type (downloads.upscale_families)."""
+    types = {kinds.canonical_type(t) for t in advanced.get("downloads.upscale_types")}
+    if comfy_type and kinds.canonical_type(comfy_type) in types:
+        return True
+    return bool(family) and family in advanced.get("downloads.upscale_families")
+
+
+def _kept_apart(path):
+    """Is this settings folder one of those kept for upscaling models (directly inside the downloads.upscale_folder)?"""
+    name = str(advanced.get("downloads.upscale_folder") or "").strip()
+    parent = os.path.basename(os.path.dirname(os.path.normpath(path)))
+    return bool(name) and parent.lower() == name.lower()
+
+
+def placement_roots(cfg, comfy_type, upscale=False):
+    """The settings folders of this type a new file may be placed in, in settings order: for an upscaling model the
+    folders kept for them when the type has one; for anything else the type's other folders when it has any."""
+    own = roots(cfg, comfy_type)
+    apart = [r for r in own if _kept_apart(r["path"])]
+    if not apart:
+        return own
+    if upscale:
+        return apart
+    return [r for r in own if not _kept_apart(r["path"])] or own
+
+
+def root_label(path):
+    """How a settings folder is named on the page: its own name, with the folder it is kept in for upscaling models
+    ("upscale \\ upscale_models") so that it is told from the base models' folder of the same name."""
+    path = os.path.normpath(path)
+    name = os.path.basename(path) or path
+    if _kept_apart(path):
+        return "%s \\ %s" % (os.path.basename(os.path.dirname(path)), name)
+    return name
+
+
+def label_base(path):
+    """The folder a settings folder's label is counted from: its parent, or for one kept apart for upscaling models
+    the parent of that ("upscale\\upscale_models\\x" rather than "upscale_models\\x")."""
+    parent = os.path.dirname(os.path.normpath(path))
+    return os.path.dirname(parent) if _kept_apart(path) else parent
+
+
+def type_root(own, comfy_type):
+    """The folder among `own` named like the type ("diffusion_models" rather than "unet"), else the first; None when
+    there is none."""
+    for r in own:
+        if os.path.basename(r["path"].rstrip("\\/")).lower() == str(comfy_type or "").lower():
+            return r["path"]
+    return own[0]["path"] if own else None
+
+
 def owning_root(cfg, path):
     """The settings folder that contains `path`, or None. The deepest one wins when folders nest."""
     best = None
@@ -130,7 +188,7 @@ def listing(cfg, counts, comfy_type):
     def entry(path, root, group):
         rel = os.path.relpath(path, root["path"])
         return {"path": path, "root": root["path"], "rel": "" if rel == "." else rel, "group": group,
-                "root_label": os.path.basename(root["path"].rstrip("\\/")) or root["path"],
+                "root_label": root_label(root["path"]),
                 "comfy_types": root["comfy_types"], "files": counts.get(os.path.normcase(path), 0)}
 
     own = roots(cfg, comfy_type) if comfy_type else []
@@ -140,15 +198,16 @@ def listing(cfg, counts, comfy_type):
     return out
 
 
-def suggest(cfg, comfy_type, family, family_words, dir_counts, kind_counts, remembered):
+def suggest(cfg, comfy_type, family, family_words, dir_counts, kind_counts, remembered, upscale=None):
     """The suggested folder for a download and why: {"path", "reason", "n", "total"} or None.
 
     dir_counts:  {folder path: models of this kind and base model directly in it}
     kind_counts: {folder path: models of this kind directly in it}
     family_words: names a folder for this base model may have ("pony"; "illustrious", "ilxl")
     remembered:  the folder chosen last time for this type and base model, or None
+    upscale:     whether the file is an upscaling model; None: as its type and base model say (upscaler())
     """
-    own = roots(cfg, comfy_type)
+    own = placement_roots(cfg, comfy_type, upscaler(comfy_type, family) if upscale is None else upscale)
     if not own:
         return None
 

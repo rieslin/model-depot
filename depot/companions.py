@@ -24,6 +24,21 @@ def known(sha256):
     return bool(sha256) and any(row["sha256"] == sha256 for row in table()["files"])
 
 
+def match(comfy_type, sha256=None, size=None):
+    """The list's row for a file of this ComfyUI type, by its fingerprint or its exact size; None when it is not on the
+    list. A fingerprint match wins over a size match."""
+    rows = [row for row in table()["files"] if row["directory"] == comfy_type]
+    if sha256:
+        for row in rows:
+            if row["sha256"] == sha256:
+                return row
+    if size:
+        for row in rows:
+            if row["bytes"] == size:
+                return row
+    return None
+
+
 def subfolder(comfy_type, sha256=None, size=None):
     """The sub-folder a file of this ComfyUI type goes in, by its fingerprint or its exact size; "" when none."""
     for row in table()["files"]:
@@ -32,6 +47,13 @@ def subfolder(comfy_type, sha256=None, size=None):
         if (sha256 and row["sha256"] == sha256) or (size and row["bytes"] == size):
             return row["subfolder"]
     return ""
+
+
+def family(comfy_type, sha256=None, size=None):
+    """The base-model family the list gives a file of this ComfyUI type ("seedvr2"), by fingerprint or exact size; None
+    when it is not on the list."""
+    row = match(comfy_type, sha256, size)
+    return row["family"] if row else None
 
 
 def norm_folder(cfg, path):

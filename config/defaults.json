@@ -46,6 +46,7 @@
     "engine": null,
     "_update": "Updates in parts (app-base 04 section 6; the owner's decisions of 2026-11-28): the shared store of the private apps; the kernel downloads only the parts whose part_version differs from the record in install.json beside run.py, and the setup (installer/setup) installs them. A copy without that record (one run from its repository) checks, finds none, and shows nothing of it",
     "update": {
+      "product": "model-depot",
       "manifests": ["https://updates.stm331.com/model-depot/latest.json"],
       "proxy": "system",
       "installer_args": "--silent --open --parts \"{folder}\"",

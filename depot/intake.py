@@ -193,26 +193,29 @@ class Intake:
         return versions[0]["id"] if versions else None
 
     # ---- where it goes ---------------------------------------------------------------------------------------------
-    def suggest(self, comfy_type, family, subfolder=""):
+    def suggest(self, comfy_type, family, subfolder="", listed_family=None):
         """The suggested folder; a file the companions list puts in a sub-folder (subfolder) goes there, in the type's
-        first folder, even before the sub-folder exists (the download makes it)."""
+        own folder, even before the sub-folder exists (the download makes it). listed_family: the family the companions
+        list gives the file, which tells an upscaling model (SeedVR2) when the link does not."""
         if not comfy_type:
             return None
         kind = kinds.kind_of(comfy_type)
-        own = folders.roots(self.cfg, comfy_type)
+        upscale = folders.upscaler(comfy_type, family) or folders.upscaler(comfy_type, listed_family)
+        own = folders.placement_roots(self.cfg, comfy_type, upscale)
         if subfolder and own:
-            out = {"path": os.path.join(own[0]["path"], subfolder), "reason": "norm", "n": 0, "total": 0}
+            out = {"path": os.path.join(folders.type_root(own, comfy_type), subfolder), "reason": "norm", "n": 0,
+                   "total": 0}
         else:
             stats = self.library.folder_stats()
             same = stats["by_kind_family"].get((kind, family), {}) if family and family != families.UNKNOWN else {}
             out = folders.suggest(self.cfg, comfy_type, family, families.folder_words(family), same,
-                                  stats["by_kind"].get(kind, {}), self.remembered.get(comfy_type, family))
+                                  stats["by_kind"].get(kind, {}), self.remembered.get(comfy_type, family), upscale)
         if out:
             root = folders.owning_root(self.cfg, out["path"])
             out["root"] = root["path"] if root else None
             out["rel"] = os.path.relpath(out["path"], root["path"]) if root else out["path"]
             out["rel"] = "" if out["rel"] == "." else out["rel"]
-            out["root_label"] = os.path.basename(root["path"].rstrip("\\/")) if root else ""
+            out["root_label"] = folders.root_label(root["path"]) if root else ""
         return out
 
     def folder_choices(self, comfy_type):

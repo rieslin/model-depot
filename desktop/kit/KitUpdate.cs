@@ -31,6 +31,7 @@ namespace AppBase.Kit
         readonly KitApp app;
         readonly HttpClient http;
         readonly int timeoutMs;
+        readonly string product;    // the app's own id; a manifest signed for another app is refused
         readonly string partsFile;  // the installed-parts record the app's installer writes; null for a whole package
         string state = "idle", version = "", code = "";
         int percent = -1;
@@ -68,6 +69,7 @@ namespace AppBase.Kit
             if (protocols != SecurityProtocolType.SystemDefault && (protocols & SecurityProtocolType.Tls12) == 0) ServicePointManager.SecurityProtocol = protocols | SecurityProtocolType.Tls12;
 #endif
             http = new HttpClient(Handler(app.Config.Str("shell.update.proxy"))) { Timeout = Timeout.InfiniteTimeSpan };
+            product = app.Config.Str("shell.update.product");
             if (app.Config.Optional("shell.update.parts_file", "string", null) is string f)
             {
                 try { partsFile = f.Trim().Length == 0 ? null : Path.GetFullPath(Path.Combine(app.Root, f)); }
@@ -364,6 +366,8 @@ namespace AppBase.Kit
             var v = m.TryGetValue("version", out var vv) ? vv as string : null;
             if (!(m.TryGetValue("contract", out var c) && c is long cl && cl == 1)) throw new UpdateFailure("manifest", "contract is not 1");
             if (!(m.TryGetValue("channel", out var ch) && ch as string == app.Config.Str("shell.update.channel"))) throw new UpdateFailure("manifest", "another channel: " + ch);
+            // one key signs every app's manifests: the signature alone does not say which app this one is for
+            if (!(m.TryGetValue("product", out var pr) && pr as string == product)) throw new UpdateFailure("manifest", "another product: " + pr);
             if (Parse(v) == null) throw new UpdateFailure("manifest", "no version like 1.2.3: " + v);
             var order = Compare(v, Current);
             if (order < 0) return null;

@@ -358,7 +358,7 @@ class Downloads:
         if key not in self._labels:
             root = folders.owning_root(self.cfg, dest_dir)
             rel = os.path.relpath(dest_dir, root["path"]) if root else dest_dir
-            self._labels[key] = (os.path.basename(root["path"].rstrip("\\/")) if root else "", "" if rel == "." else rel)
+            self._labels[key] = (folders.root_label(root["path"]) if root else "", "" if rel == "." else rel)
         return self._labels[key]
 
     def _item(self, row):

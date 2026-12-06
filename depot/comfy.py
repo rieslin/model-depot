@@ -242,6 +242,7 @@ def detect(comfy_dir, models_dir=""):
             sources[(ctype, os.path.normcase(folder))] = "builtin"
 
     skip = not_model_types()
+    others = set()      # folders a yaml gives a type that is not a list of model files (diffusers)
     yaml_files = []
     if where and where["app_dir"]:
         own = os.path.join(where["app_dir"], "extra_model_paths.yaml")
@@ -256,6 +257,7 @@ def detect(comfy_dir, models_dir=""):
         for raw_type, folder, is_default in entries:
             ctype = kinds.canonical_type(raw_type)
             if ctype in skip:
+                others.add(os.path.normcase(folder))
                 continue
             paths = registered.setdefault(ctype, [])
             cased = [os.path.normcase(p) for p in paths]
@@ -305,14 +307,20 @@ def detect(comfy_dir, models_dir=""):
                                       "source": sources.get((ctype, os.path.normcase(folder)), "builtin"),
                                       "exists": os.path.isdir(folder), "files": files, "bytes": size})
 
-    # Sub-folders of the models folder that no type claims: custom nodes' own folders, an old WebUI's leftovers.
+    # Sub-folders of the models folder that no type claims: custom nodes' own folders, an old WebUI's leftovers. A
+    # folder that holds folders ComfyUI is told about (models\upscale, with its upscale_models, vae and diffusers that a
+    # yaml lists) is not one: its files are already listed under their types.
+    known = claimed | others
     try:
         subs = sorted(os.listdir(chosen))
     except OSError:
         subs = []
     for sub in subs:
         folder = os.path.join(chosen, sub)
-        if not os.path.isdir(folder) or os.path.normcase(folder) in claimed:
+        key = os.path.normcase(folder)
+        if not os.path.isdir(folder) or key in claimed:
+            continue
+        if any(k.startswith(key.rstrip(os.sep) + os.sep) for k in known):
             continue
         files, size = count(folder)
         if files:

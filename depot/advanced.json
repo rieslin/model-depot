@@ -43,7 +43,10 @@
     "space_margin_mb": {"value": 256, "min": 0, "max": 1048576, "about": "Free space a download must leave on its disk."},
     "install_margin_mb": {"value": 1024, "min": 0, "max": 1048576, "about": "Free space the local-model installation must leave on its disk."},
     "install_connect": {"value": 30, "min": 1, "max": 600, "about": "Longest wait for the connection when downloading the local model or llama.cpp."},
-    "install_read": {"value": 120, "min": 1, "max": 3600, "about": "That download is retried after sending nothing for this long."}
+    "install_read": {"value": 120, "min": 1, "max": 3600, "about": "That download is retried after sending nothing for this long."},
+    "upscale_folder": {"value": "upscale", "about": "Name of the folder that keeps upscaling models apart from the base models: a settings folder directly inside a folder of this name (ComfyUI's models\\upscale, registered in extra_model_paths.yaml with one sub-folder per type) receives the upscaling models of its type when downloading and sorting, and nothing else while the type has another folder. Empty: no such folder."},
+    "upscale_types": {"value": ["upscale_models"], "about": "ComfyUI types whose files are all upscaling models."},
+    "upscale_families": {"value": ["seedvr2"], "about": "Base-model families that are upscaling models whatever their type (SeedVR2's model and VAE)."}
   },
   "reader": {
     "vram_gb": {"value": 0, "min": 0, "max": 4096, "about": "Graphics memory in GB the local model is chosen by, in place of what nvidia-smi reports; 0 takes nvidia-smi's (NVIDIA cards only). Set it on a computer whose card nvidia-smi cannot see; the local model then runs without watching the card for other programs, which needs nvidia-smi."},

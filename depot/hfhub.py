@@ -166,7 +166,8 @@ def describe(link, info, present, queued, suggest):
     version = {"id": 0, "name": link["repo"], "base_model": None, "family": family, "published_at": None,
                "availability": "Public", "early_access": False, "downloads": None, "trigger_words": [], "images": [],
                "cover": None, "files": [entry], "chosen": [fid], "comfy_type": ctype,
-               "suggestion": suggest(ctype, family, companions.subfolder(ctype, sha, info.get("bytes")))}
+               "suggestion": suggest(ctype, family, companions.subfolder(ctype, sha, info.get("bytes")),
+                                     companions.family(ctype, sha, info.get("bytes")))}
     owner = link["repo"].split("/")[0]
     return {"site": site(), "source": "hf", "hf": link["hf"],
             "model": {"id": 0, "name": name, "type": None, "kind": kinds.kind_of(ctype) if ctype else "other",

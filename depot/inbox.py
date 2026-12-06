@@ -8,7 +8,8 @@ would go; only what the user confirms is moved.
 
 Where a file goes, from its header alone (sniff.py; nothing is asked of civitai):
   - its ComfyUI type (checkpoints, loras, vae, ...) picks the model folder from the settings: the one named like the
-    type ("diffusion_models" before ComfyUI's older "unet"), else the first;
+    type ("diffusion_models" before ComfyUI's older "unet"), else the first; an upscaling model goes to the folders
+    kept for them when the settings have any (folders.placement_roots);
   - its base model picks the sub-folder, by the same rules as a download's suggested folder (folders.suggest): where
     the library already keeps that base model, else a folder named after it; else the type's folder itself. No new
     sub-folder is made: workflows name files relative to the type's folder, and a file moved into a new "krea2\" was
@@ -111,21 +112,23 @@ class Inbox:
             return None, family, None
         return ctype, family, kinds.kind_of(ctype)
 
-    def _type_root(self, comfy_type):
-        own = folders.roots(self.cfg, comfy_type)
-        if not own:
-            return None
-        for r in own:
-            if os.path.basename(r["path"].rstrip("\\/")).lower() == comfy_type.lower():
-                return r["path"]
-        return own[0]["path"]
+    @staticmethod
+    def _upscale(comfy_type, family, size=None):
+        """Is the file an upscaling model, by its type, its base model, or the family the companions list gives it?"""
+        return folders.upscaler(comfy_type, family) or \
+            folders.upscaler(comfy_type, companions.family(comfy_type, size=size))
+
+    def _type_root(self, comfy_type, upscale=False):
+        return folders.type_root(folders.placement_roots(self.cfg, comfy_type, upscale), comfy_type)
 
     def _destination(self, comfy_type, family, kind, stats, size=None):
         """The folder a file of this type and base model goes to (made when it is moved). A file the companions list
-        puts in a sub-folder (a prompt enhancer, by its exact size) goes there."""
+        puts in a sub-folder (a prompt enhancer, by its exact size) goes there; an upscaling model goes to the folders
+        kept for them when there are any (folders.placement_roots)."""
         if comfy_type == "llm":
             return llm_install.models_in(self.cfg.reader_install_dir())
-        root = self._type_root(comfy_type)
+        upscale = self._upscale(comfy_type, family, size)
+        root = self._type_root(comfy_type, upscale)
         if root is None:
             return None
         sub = companions.subfolder(comfy_type, size=size)
@@ -133,7 +136,7 @@ class Inbox:
             return os.path.join(root, sub)
         same = stats["by_kind_family"].get((kind, family), {}) if family != families.UNKNOWN else {}
         picked = folders.suggest(self.cfg, comfy_type, family, families.folder_words(family), same,
-                                 stats["by_kind"].get(kind, {}), None)
+                                 stats["by_kind"].get(kind, {}), None, upscale)
         if picked and picked["reason"] in ("library", "name"):
             return picked["path"]
         return root
@@ -192,8 +195,9 @@ class Inbox:
                                         "reason": "already_there" if same else "name_taken"})
                         continue
                     taken.add(os.path.normcase(dest))
-                    root = self.cfg.reader_install_dir() if ctype == "llm" else self._type_root(ctype)
-                    rel = os.path.relpath(dest_dir, os.path.dirname(root.rstrip("\\/"))) if root else dest_dir
+                    root = self.cfg.reader_install_dir() if ctype == "llm" else \
+                        self._type_root(ctype, self._upscale(ctype, family, size))
+                    rel = os.path.relpath(dest_dir, folders.label_base(root)) if root else dest_dir
                     items.append({"path": path, "name": name, "bytes": size, "comfy_type": ctype, "kind": kind,
                                   "family": family, "dest": dest, "rel": rel,
                                   "arch": ((header or {}).get("meta") or {}).get("general.architecture"),
