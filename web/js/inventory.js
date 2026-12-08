@@ -12,6 +12,14 @@ const STATUS_KEYS = { civitai: 'inv.status_civitai', huggingface: 'inv.status_hu
   waiting: 'inv.status_waiting', error: 'inv.status_error' };
 const STATUS_CLASS = { civitai: 'good', huggingface: 'good', linked: '', local: 'good', no_check: 'dim', unidentified: 'warn',
   waiting: 'dim', error: 'bad' };
+// The base-model column: a VAE or text encoder of the companions list shows every base model that uses it (several
+// share one), whatever civitai calls it; another file its own family.
+const SHARED_KINDS = new Set(['vae', 'text_encoder']);
+export function familyCell(f) {
+  const used = f.used_by || [];
+  if (used.length && (SHARED_KINDS.has(f.kind) || f.family === 'unknown')) return joinList(used.map(familyName));
+  return f.family === 'unknown' ? '' : f.family;
+}
 // what "identified" is made of, in this order
 const SPLIT_KEYS = { civitai: 'inv.split_civitai', huggingface: 'inv.split_huggingface', linked: 'inv.split_linked',
   local: 'inv.split_local' };
@@ -318,8 +326,7 @@ export function renderInventory(root) {
         onclick: can ? (e) => { if (e.target.closest('a')) return; view.open = open ? null : f.sha256; drawTable(); } : null },
         h('td', { class: 'path' }, f.name, f.shadowed ? h('span', { class: 'warn' }, ' ' + t('inv.shadowed')) : null),
         h('td', null, t('kind.' + f.kind), h('div', { class: 'dim' }, f.comfy_type)),
-        h('td', null, f.family !== 'unknown' ? f.family : joinList((f.used_by || []).map(familyName)),
-          f.base_model ? h('div', { class: 'dim' }, f.base_model) : null),
+        h('td', null, familyCell(f), f.base_model ? h('div', { class: 'dim' }, f.base_model) : null),
         h('td', { class: 'num' }, formatBytes(f.bytes)),
         h('td', { class: STATUS_CLASS[f.status] || null }, t(STATUS_KEYS[f.status]), f.error ? h('div', null, f.error) : null),
         h('td', null, modelCell(f)),
