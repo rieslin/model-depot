@@ -11,6 +11,7 @@ until civitai recognises their fingerprint.
 import hashlib
 import json
 import os
+import re
 import struct
 
 from . import catalog, training
@@ -18,9 +19,9 @@ from .families import UNKNOWN
 
 MAX_HEADER_BYTES = 100 * 1024 * 1024    # the safetensors format's own limit
 GGUF_PEEK_BYTES = 1024 * 1024
-# Goes up when what is kept from a header changes: a file whose kept header is older is read again at the next scan
-# (2: the training facts and the trigger words worked out from the training tags, 2026-10-03).
-HEADER_VERSION = 4
+# Goes up when what is kept from a header, or what is worked out from it, changes: a file whose kept header is older is
+# read again at the next scan.
+HEADER_VERSION = 5
 # The mark of the catalog lists a header was read with is kept with it ("c"). Headers kept before marks were kept were
 # read with the lists whose mark this is.
 _UNMARKED = "adda6374"
@@ -37,6 +38,8 @@ _DOWN_MARKS = ("lora_down", "lora_A", "hada_w1_b", "hada_w2_b")
 _CONTEXT_FAMILY = {768: "sd15", 1024: "sd2", 2048: "sdxl", 1280: "sdxl"}    # width of the text conditioning
 _CHECKPOINT_PARTS = ("first_stage_model.", "vae.", "cond_stage_model.", "conditioner.", "text_encoders.")
 _DIFFUSION_PREFIXES = ("model.diffusion_model.", "diffusion_model.", "net.", "")
+# MOSS-Image's blocks: layers.<n>.proj.<q|k|v|qkv|o|ffn_up_gate|ffn_down>, in every LoRA spelling (dots or underscores)
+_MOSS_BLOCK = re.compile(r"(?:^|[._])layers[._]\d+[._]proj[._]")
 
 _mark = [None, None]     # [the families catalog it was worked out from, the mark]
 
@@ -116,7 +119,7 @@ def _diffusion_family(stripped, tensors, prefix):
     """Family of a diffusion model from its tensor names (given without `prefix`), or None."""
     heads = set()
     context = None
-    cosmos_like = False
+    cosmos_like = moss_ffn = False
     for k in stripped:
         parts = k.split(".", 2)
         heads.add(parts[0])
@@ -128,11 +131,15 @@ def _diffusion_family(stripped, tensors, prefix):
                 context = shape[1]
         if not cosmos_like and "adaln_modulation_cross_attn" in k:
             cosmos_like = True
+        if not moss_ffn and ".proj.ffn_up_gate." in k:
+            moss_ffn = True
 
     unet = ("input_blocks" in heads and ("output_blocks" in heads or "middle_block" in heads)) or \
            ("down_blocks" in heads and "up_blocks" in heads and "conv_in" in heads)
     if unet:
         return _CONTEXT_FAMILY.get(context, UNKNOWN)
+    if "shared_block_modulation" in heads and moss_ffn:
+        return "moss_image"     # the marks ComfyUI's model detection reads
     if "double_blocks" in heads or "single_blocks" in heads:
         if "double_stream_modulation_img" in heads:
             return "flux2"
@@ -173,8 +180,11 @@ def _lora_family(keys, tensors, metadata):
 
     context = None
     flux = zimage_like = krea = qwen_like = wan_like = sdxl_names = unet_names = one_te = four_levels = te2 = False
+    moss = False
     hidden = None
     for k in keys:
+        if not moss and _MOSS_BLOCK.search(k):
+            moss = True
         if "double_blocks" in k or "single_blocks" in k or "single_transformer_blocks" in k:
             flux = True
         elif "txtfusion" in k or ".attn.wq." in k or "_attn_wq." in k:
@@ -212,6 +222,8 @@ def _lora_family(keys, tensors, metadata):
         return "krea2"
     if "anima" in notes or "cosmos" in notes:
         return "anima" if "anima" in notes else "cosmos"
+    if moss or "moss" in notes:
+        return "moss_image"
     if zimage_like:
         if "zimage" in notes or "z-image" in notes or "z_image" in notes or hidden == 3840:
             return "zimage"

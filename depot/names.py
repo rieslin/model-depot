@@ -111,6 +111,8 @@ def version_name(name, base_model):
                  " ", text, flags=re.I)
     cut = re.sub(r"[\s_]*[-_]+[\s_]*$|^[\s_]*[-_]+[\s_]*", "", re.sub(r"\(\s*\)|\[\s*\]", "", cut))
     cut = re.sub(r"\s{2,}", " ", cut).strip(" -_|/,·")
+    if cut != text:     # what is left in brackets once the base model is cut: "MOSS-Image (v1.0)" is "v1.0"
+        cut = re.sub(r"^[\(\[（【]\s*([^\(\)\[\]（）【】]*?)\s*[\)\]）】]$", r"\1", cut)
     return cut if re.search(r"[A-Za-z0-9぀-鿿]", cut) else (text or str(name or ""))
 
 

@@ -124,6 +124,16 @@
         "anima"
       ]
     },
+    "moss_image": {
+      "code": "MOSS",
+      "name": "MOSS-Image",
+      "folder_words": [
+        "moss",
+        "moss-image",
+        "mossimage",
+        "moss image"
+      ]
+    },
     "cosmos": {
       "code": "COSMOS",
       "name": "Cosmos"
@@ -277,6 +287,10 @@
       "anima"
     ],
     [
+      "mossimage",
+      "moss_image"
+    ],
+    [
       "lumina",
       "lumina2"
     ],
@@ -390,12 +404,15 @@
     "ill",
     "illustriou",
     "illustrious",
+    "image",
     "k2",
     "kr2",
     "krea",
     "krea2",
     "ltx",
     "minimax",
+    "moss",
+    "mossimage",
     "noob",
     "noobai",
     "pony",
@@ -408,7 +425,7 @@
     "zimageturbo",
     "zit"
   ],
-  "title_base_pattern": "krea[\\s-]?2|krea|anima(?:\\s?base\\s?v?\\d*)?|flux(?:\\.\\d)?(?:\\s?d)?|f1|pony(?:\\s?xl)?|illustrious(?:\\s?xl)?|ill|il|noob(?:ai)?|sdxl|sd\\s?1\\.5|sd|xl|z-?image(?:\\s?turbo)?|zimageturbo|zit|zib|zid|chroma|qwen(?:[\\s-]?image)?(?:[\\s-]?2\\.1)?|qw21|hidream|ideogram\\s?4|minimax\\s?h3|h3|hunyuan|wan",
+  "title_base_pattern": "moss(?:[\\s-]?image)?|krea[\\s-]?2|krea|anima(?:\\s?base\\s?v?\\d*)?|flux(?:\\.\\d)?(?:\\s?d)?|f1|pony(?:\\s?xl)?|illustrious(?:\\s?xl)?|ill|il|noob(?:ai)?|sdxl|sd\\s?1\\.5|sd|xl|z-?image(?:\\s?turbo)?|zimageturbo|zit|zib|zid|chroma|qwen(?:[\\s-]?image)?(?:[\\s-]?2\\.1)?|qw21|hidream|ideogram\\s?4|minimax\\s?h3|h3|hunyuan|wan",
   "version_name_spellings": [
     [
       "krea",
@@ -424,6 +441,15 @@
       "anima",
       [
         "Anima"
+      ]
+    ],
+    [
+      "moss",
+      [
+        "MOSS-Image",
+        "MOSS Image",
+        "MOSSImage",
+        "MOSS"
       ]
     ],
     [
