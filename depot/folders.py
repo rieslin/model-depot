@@ -1,7 +1,13 @@
 """Where a download goes: the model folders from the settings and their subfolders, a suggestion among them, and the
 checks that keep every write inside those folders.
 
-The suggestion is counted on this computer, from the library itself (no AI model, nothing asked of a server):
+Diffusion models and LoRAs follow the folder norm (the owner's choice, 2026-12-08): the type's own folder, then a
+sub-folder named after the base model (families.folder: "zimage", "moss"), made when the first file goes there; one of
+a base model the program cannot tell stays in the type's own folder. The types are advanced
+downloads.family_folder_types.
+
+For other types the suggestion is counted on this computer, from the library itself (no AI model, nothing asked of a
+server):
 
   1. the folder chosen the last time a model of this type and base model was downloaded, if it is still there;
   2. the folder that already holds the most models of this type and base model;
@@ -18,7 +24,7 @@ import os
 import re
 import uuid
 
-from . import advanced, catalog, kinds
+from . import advanced, catalog, families, kinds
 from .families import UNKNOWN
 
 _RESERVED = {"con", "prn", "aux", "nul"} | {"com%d" % i for i in range(1, 10)} | {"lpt%d" % i for i in range(1, 10)}
@@ -142,6 +148,27 @@ def type_root(own, comfy_type):
     return own[0]["path"] if own else None
 
 
+def family_types():
+    """The ComfyUI types placed in a sub-folder per base model (advanced downloads.family_folder_types)."""
+    return {kinds.canonical_type(t) for t in advanced.get("downloads.family_folder_types")}
+
+
+def family_folder(cfg, comfy_type, family, upscale=False):
+    """The folder norm's place for a file of this type and base model: the type's own folder, then the base model's
+    sub-folder. None for another type, a base model not told, or an upscaling model (kept apart by its own rule)."""
+    ctype = kinds.canonical_type(comfy_type)
+    if upscale or not family or family == UNKNOWN or ctype not in family_types():
+        return None
+    name = families.folder(family)
+    root = type_root(placement_roots(cfg, ctype), ctype)
+    return os.path.join(root, name) if root and name else None
+
+
+def family_folder_names():
+    """The sub-folder names the norm gives base models, lower case."""
+    return {families.folder(f).lower() for f in families.table() if families.folder(f)}
+
+
 def owning_root(cfg, path):
     """The settings folder that contains `path`, or None. The deepest one wins when folders nest."""
     best = None
@@ -207,9 +234,13 @@ def suggest(cfg, comfy_type, family, family_words, dir_counts, kind_counts, reme
     remembered:  the folder chosen last time for this type and base model, or None
     upscale:     whether the file is an upscaling model; None: as its type and base model say (upscaler())
     """
-    own = placement_roots(cfg, comfy_type, upscaler(comfy_type, family) if upscale is None else upscale)
+    upscale = upscaler(comfy_type, family) if upscale is None else upscale
+    own = placement_roots(cfg, comfy_type, upscale)
     if not own:
         return None
+    norm = family_folder(cfg, comfy_type, family, upscale)
+    if norm:
+        return {"path": norm, "reason": "family", "n": 0, "total": 0}
 
     def under_own(path):
         return any(_inside(path, r["path"]) for r in own)

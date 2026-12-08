@@ -10,10 +10,11 @@ Where a file goes, from its header alone (sniff.py; nothing is asked of civitai)
   - its ComfyUI type (checkpoints, loras, vae, ...) picks the model folder from the settings: the one named like the
     type ("diffusion_models" before ComfyUI's older "unet"), else the first; an upscaling model goes to the folders
     kept for them when the settings have any (folders.placement_roots);
-  - its base model picks the sub-folder, by the same rules as a download's suggested folder (folders.suggest): where
-    the library already keeps that base model, else a folder named after it; else the type's folder itself. No new
-    sub-folder is made: workflows name files relative to the type's folder, and a file moved into a new "krea2\" was
-    no longer the name the bundled workflows asked for (review of 2026-10-20);
+  - its base model picks the sub-folder, by the same rules as a download's suggested folder (folders.suggest): a
+    diffusion model or LoRA goes to its base model's sub-folder by the folder norm (folders.family_folder), made when
+    the first file goes there, and one whose base model cannot be told to the type's folder itself; a file of another
+    type goes where the library already keeps that base model, else to a folder named after it, else to the type's
+    folder itself. The bundled workflows name the official files where the norm puts them (installer/build.py);
   - a language model the program recommends for reading the authors' notes (by its file name) goes to the local
     model's folder, and is set up for reading when none is; every other GGUF is a model for ComfyUI (a text encoder
     such as Flux.2's 24B one, or a diffusion model), however large;
@@ -137,7 +138,7 @@ class Inbox:
         same = stats["by_kind_family"].get((kind, family), {}) if family != families.UNKNOWN else {}
         picked = folders.suggest(self.cfg, comfy_type, family, families.folder_words(family), same,
                                  stats["by_kind"].get(kind, {}), None, upscale)
-        if picked and picked["reason"] in ("library", "name"):
+        if picked and picked["reason"] in ("family", "library", "name"):
             return picked["path"]
         return root
 

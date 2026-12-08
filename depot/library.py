@@ -2095,6 +2095,8 @@ class Library:
             "comfy_name": row["rel"],
             "kind": row["kind"],
             "family": self._family(row, fields),
+            # the base models an official file of the companions list serves (a VAE or text encoder several share)
+            "used_by": companions.used_by(sha),
             "base_model": row["user_base_model"] or base_model,
             "title": row["user_title"] or title,
             # the settled name's English and Chinese parts when it has both, for a page to show in its own language
@@ -2264,7 +2266,7 @@ class Library:
             link = self._link(self.store.load(row["sha256"])) if row["marked"] in ("huggingface", "linked") else None
             out.append({
                 "sha256": obj["sha256"], "name": obj["comfy_name"], "comfy_type": obj["comfy_type"], "kind": obj["kind"],
-                "family": obj["family"], "base_model": obj["base_model"], "title": obj["title"],
+                "family": obj["family"], "used_by": obj["used_by"], "base_model": obj["base_model"], "title": obj["title"],
                 "version_name": obj["version_name"], "bytes": obj["bytes"], "folder": row["folder"],
                 "status": obj["status"], "civitai_url": obj["civitai"]["url"] if obj["civitai"] else None,
                 "shadowed": obj["shadowed"], "error": row["hash_error"],

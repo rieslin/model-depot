@@ -282,12 +282,22 @@ class Index:
         A file whose size or modification time changed loses its fingerprint. Files not found are marked absent,
         not deleted, so a folder that is switched off and on again keeps its fingerprints. When the scan was cut
         short (`complete` false) nothing is marked absent.
+
+        A file moved to another folder keeps its row and fingerprint: a new path whose file has the name, size and
+        modification time of exactly one fingerprinted file no longer where it was is taken to be that file (a
+        rename keeps the modification time). After a scan cut short, only files already marked absent count as gone.
         """
         now = now or time.time()
         counts = {"added": 0, "changed": 0, "removed": 0, "touched": 0}
         with self.tx():
             existing = {r["path_key"]: r for r in self.conn.execute(
-                "SELECT id, path_key, path, rel, comfy_type, comfy_types, bytes, mtime_ns, sidecar_sig, shadowed, present FROM files")}
+                "SELECT id, path_key, path, rel, comfy_type, comfy_types, bytes, mtime_ns, sidecar_sig, shadowed, present,"
+                " sha256 FROM files")}
+            found_keys = {os.path.normcase(f["path"]) for f in found}
+            moved_from = {}
+            for k, r in existing.items():
+                if k not in found_keys and r["sha256"] and (complete or not r["present"]):
+                    moved_from.setdefault((os.path.basename(k), r["bytes"], r["mtime_ns"]), []).append(r)
             seen = set()
             for f in found:
                 key = os.path.normcase(f["path"])
@@ -297,6 +307,18 @@ class Index:
                 types = json.dumps(f["comfy_types"])
                 row = existing.get(key)
                 if row is None:
+                    was = moved_from.get((os.path.basename(key), f["bytes"], f["mtime_ns"]))
+                    if was and len(was) == 1:
+                        old = was.pop()
+                        self.conn.execute(
+                            "UPDATE files SET path_key=?, path=?, folder=?, rel=?, comfy_types=?, comfy_type=?, kind=?, ext=?,"
+                            " header=?, header_done=1, sidecar=?, sidecar_sig=?, shadowed=?, present=1, hash_error=NULL,"
+                            " last_seen=? WHERE id=?",
+                            (key, f["path"], f["folder"], f["rel"], types, f["comfy_type"], f["kind"], f["ext"], header, side,
+                             f["sidecar_sig"], int(f["shadowed"]), now, old["id"]))
+                        existing.pop(old["path_key"], None)
+                        counts["touched"] += 1
+                        continue
                     self.conn.execute(
                         "INSERT INTO files(path_key, path, folder, rel, comfy_types, comfy_type, kind, ext, bytes, mtime_ns,"
                         " header, header_done, sidecar, sidecar_sig, shadowed, present, first_seen, last_seen)"

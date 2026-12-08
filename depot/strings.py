@@ -834,6 +834,7 @@ STRINGS = {
     "dl.why_first": ("设置中该类型的第一个文件夹。", "The first folder of this type in Settings."),
     "dl.why_chosen": ("已手动选择。", "Chosen manually."),
     "dl.why_norm": ("此类文件按规范放在该子文件夹。", "Files of this kind go in this subfolder."),
+    "dl.why_family": ("按基础模型放入对应的子文件夹。", "Placed in the subfolder of its base model."),
     "dl.no_folder": ("设置中没有该类型的模型文件夹。", "No model folder of this type is set up."),
     "dl.version_absent": ("库中没有此版本", "This version is not in the library"),
     "dl.version_present": ("库中已有此版本", "This version is in the library"),

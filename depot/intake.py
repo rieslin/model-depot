@@ -200,6 +200,8 @@ class Intake:
         if not comfy_type:
             return None
         kind = kinds.kind_of(comfy_type)
+        if (not family or family == families.UNKNOWN) and listed_family:
+            family = listed_family      # an official file of the list, linked from Hugging Face: its base model
         upscale = folders.upscaler(comfy_type, family) or folders.upscaler(comfy_type, listed_family)
         own = folders.placement_roots(self.cfg, comfy_type, upscale)
         if subfolder and own:

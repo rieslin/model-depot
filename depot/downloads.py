@@ -26,7 +26,7 @@ import time
 
 import aiohttp
 
-from . import advanced, companions, families, folders, hfhub, intake as intake_mod, kinds, trash, version_info
+from . import advanced, companions, families, folders, hfhub, intake as intake_mod, kinds, sniff, trash, version_info
 from .civitai import USER_AGENT, CivitaiError, download_url, stream_timeout, version_url
 
 log = logging.getLogger("depot.downloads")
@@ -206,6 +206,8 @@ class Downloads:
                         if isinstance(v, dict) and str(v.get("id")) == str(version_id)), None)
         if version is None:
             raise AddError("not_found")
+        if folder and not os.path.isdir(folder) and companions.norm_folder(self.cfg, folder):
+            os.makedirs(folder, exist_ok=True)      # the base model's sub-folder, suggested before it existed
         try:
             dest_dir = folders.check_destination(self.cfg, folder)
         except ValueError as e:
@@ -274,7 +276,7 @@ class Downloads:
         except hfhub.HFError as e:
             raise AddError("hf", code=e.code) from e
         if folder and not os.path.isdir(folder) and companions.norm_folder(self.cfg, folder):
-            os.makedirs(folder, exist_ok=True)      # the norm's sub-folder (text_encoders\pe), suggested before it existed
+            os.makedirs(folder, exist_ok=True)      # a norm sub-folder (text_encoders\pe, loras\anima), suggested before it existed
         try:
             dest_dir = folders.check_destination(self.cfg, folder)
         except ValueError as e:
@@ -554,14 +556,17 @@ class Downloads:
             _remove(sink.path)
             raise Failed("hf_hash_mismatch" if row["url"] else "hash_mismatch", "%s != %s" % (digest[:12], expected[:12]),
                          transient=False)
-        dest = os.path.join(dest_dir, row["dest_name"])
-        final = dest if not os.path.exists(dest) else folders.unique_path(dest_dir, row["dest_name"],
+        settled = await loop.run_in_executor(self._pool, self._settle, row, sink.path, dest_dir)
+        dest = os.path.join(settled, row["dest_name"])
+        final = dest if not os.path.exists(dest) else folders.unique_path(settled, row["dest_name"],
                                                                           self.db.dl_active_paths())
         try:
             os.replace(sink.path, final)
             st = os.stat(final)
         except OSError as e:
             raise Failed("disk", str(e), transient=False) from e
+        if settled != dest_dir:
+            self._set(download_id, dest_dir=settled)
         try:
             record = json.loads(row["version_json"])
         except ValueError:
@@ -572,6 +577,40 @@ class Downloads:
         else:
             self.library.request_scan()
         return final, digest
+
+    def _settle(self, row, part, dest_dir):
+        """The folder a checked download belongs in by the folder norm, read from its header. Only a file headed for a
+        settings folder itself is moved (the folder suggested before its content was known): a diffusion model civitai
+        calls a Checkpoint goes with the diffusion models, and a diffusion model or LoRA whose base model only its
+        header tells goes to that base model's sub-folder. A sub-folder chosen in the drawer is kept, and so is the
+        folder when the norm's place is on another drive."""
+        root = folders.owning_root(self.cfg, dest_dir)
+        if not root or os.path.normcase(root["path"]) != os.path.normcase(dest_dir) or \
+                kinds.canonical_type(row["comfy_type"]) not in (root.get("comfy_types") or ()):
+            return dest_dir     # a sub-folder, or a folder of another type, chosen in the drawer
+        if os.path.splitext(row["dest_name"])[1].lower() not in (".safetensors", ".sft"):
+            return dest_dir
+        try:
+            metadata, tensors = sniff.read_safetensors(part)
+        except (OSError, sniff.SniffError):
+            return dest_dir
+        head = sniff.classify(metadata, tensors, row["dest_name"])
+        ctype = kinds.canonical_type(row["comfy_type"])
+        if ctype == "checkpoints" and head["content"] == "diffusion_model":
+            ctype = "diffusion_models"
+        family = families.resolve(head.get("family"), row["family"], head.get("hint"))
+        upscale = folders.upscaler(ctype, family)
+        target = folders.family_folder(self.cfg, ctype, family, upscale)
+        if not target and ctype != kinds.canonical_type(row["comfy_type"]):
+            target = folders.type_root(folders.placement_roots(self.cfg, ctype, upscale), ctype)
+        if not target or os.path.normcase(target) == os.path.normcase(dest_dir) or \
+                os.path.splitdrive(target)[0].lower() != os.path.splitdrive(dest_dir)[0].lower():
+            return dest_dir
+        try:
+            os.makedirs(target, exist_ok=True)
+        except OSError:
+            return dest_dir
+        return target
 
     def _open_direct(self, url, start):
         """A direct address (a Hugging Face file), from byte `start`, through the route the settings name. Hugging Face

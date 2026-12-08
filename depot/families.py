@@ -55,6 +55,15 @@ def arch(family):
     return family
 
 
+def folder(family):
+    """The sub-folder the folder norm puts this base model's diffusion models and LoRAs in: the catalog's folder, else
+    the family's own key; None for a family the catalog does not know."""
+    entry = _families().get(family) if isinstance(family, str) and family != UNKNOWN else None
+    if not isinstance(entry, dict):
+        return None
+    return str(entry.get("folder") or family)
+
+
 def folder_words(family):
     """Folder names that would mean this family ("PONY", "Illustrious", "z-image"); compared in lower case."""
     if not family or family == UNKNOWN:

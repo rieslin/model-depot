@@ -1,5 +1,5 @@
 {
-  "_about": "Base-model families. families: key -> code (index and group blocks), name (product name), arch (the family whose architecture it shares, when not its own), folder_words (folder names that mean it). civitai_base_models: civitai's baseModel, spaces, dots, dashes and underscores removed, lower case, matched by prefix in this order. gguf_architectures: GGUF general.architecture -> family; gguf_text_architectures: GGUF architectures of text encoders. sdxl_name_hints: words in a name that tell an SDXL flavour. version_name_words: base-model words dropped when comparing version names (updates). title_base_pattern: regular expression of base-model spellings in titles (names). version_name_spellings: [marker in civitai's baseModel, spellings of it in version names] (names).",
+  "_about": "Base-model families. families: key -> code (index and group blocks), name (product name), arch (the family whose architecture it shares, when not its own), folder (the sub-folder its diffusion models and LoRAs are placed in, when not its key), folder_words (folder names that mean it). civitai_base_models: civitai's baseModel, spaces, dots, dashes and underscores removed, lower case, matched by prefix in this order. gguf_architectures: GGUF general.architecture -> family; gguf_text_architectures: GGUF architectures of text encoders. sdxl_name_hints: words in a name that tell an SDXL flavour. version_name_words: base-model words dropped when comparing version names (updates). title_base_pattern: regular expression of base-model spellings in titles (names). version_name_spellings: [marker in civitai's baseModel, spellings of it in version names] (names).",
   "families": {
     "sd15": {
       "code": "SD15",
@@ -67,6 +67,14 @@
         "flux.2"
       ]
     },
+    "flux3": {
+      "code": "FLUX3",
+      "name": "Flux.3",
+      "folder_words": [
+        "flux3",
+        "flux.3"
+      ]
+    },
     "chroma": {
       "code": "CHROMA",
       "name": "Chroma",
@@ -127,11 +135,21 @@
     "moss_image": {
       "code": "MOSS",
       "name": "MOSS-Image",
+      "folder": "moss",
       "folder_words": [
         "moss",
         "moss-image",
         "mossimage",
         "moss image"
+      ]
+    },
+    "ming_image": {
+      "code": "MING",
+      "name": "Ming-Image",
+      "folder_words": [
+        "ming_image",
+        "ming-image",
+        "ming"
       ]
     },
     "cosmos": {
@@ -143,6 +161,15 @@
       "name": "Wan",
       "folder_words": [
         "wan"
+      ]
+    },
+    "minimax_h3": {
+      "code": "H3",
+      "name": "MiniMax H3",
+      "folder_words": [
+        "minimax_h3",
+        "minimax",
+        "h3"
       ]
     },
     "hunyuan_video": {
@@ -203,6 +230,31 @@
     "playground": {
       "code": "PGV",
       "name": "Playground"
+    },
+    "ace_step": {
+      "code": "ACE",
+      "name": "ACE-Step",
+      "folder_words": [
+        "ace_step",
+        "ace-step",
+        "acestep"
+      ]
+    },
+    "stable_audio": {
+      "code": "SAUDIO",
+      "name": "Stable Audio",
+      "folder_words": [
+        "stable_audio",
+        "stable-audio"
+      ]
+    },
+    "yue": {
+      "code": "YUE",
+      "name": "YuE",
+      "folder_words": [
+        "yue",
+        "yue2"
+      ]
     }
   },
   "civitai_base_models": [
@@ -251,6 +303,10 @@
       "sd3"
     ],
     [
+      "flux3",
+      "flux3"
+    ],
+    [
       "flux2",
       "flux2"
     ],
@@ -291,6 +347,10 @@
       "moss_image"
     ],
     [
+      "mingimage",
+      "ming_image"
+    ],
+    [
       "lumina",
       "lumina2"
     ],
@@ -305,6 +365,10 @@
     [
       "wan",
       "wan"
+    ],
+    [
+      "minimaxh3",
+      "minimax_h3"
     ],
     [
       "hidream",
@@ -353,6 +417,18 @@
     [
       "cosmos",
       "cosmos"
+    ],
+    [
+      "acestep",
+      "ace_step"
+    ],
+    [
+      "stableaudio",
+      "stable_audio"
+    ],
+    [
+      "yue",
+      "yue"
     ]
   ],
   "gguf_architectures": {

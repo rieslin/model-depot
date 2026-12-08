@@ -21,7 +21,7 @@ MAX_HEADER_BYTES = 100 * 1024 * 1024    # the safetensors format's own limit
 GGUF_PEEK_BYTES = 1024 * 1024
 # Goes up when what is kept from a header, or what is worked out from it, changes: a file whose kept header is older is
 # read again at the next scan.
-HEADER_VERSION = 5
+HEADER_VERSION = 6
 # The mark of the catalog lists a header was read with is kept with it ("c"). Headers kept before marks were kept were
 # read with the lists whose mark this is.
 _UNMARKED = "adda6374"
@@ -37,7 +37,7 @@ _ADAPTER_MARKS = ("lora_down", "lora_up", "lora_A", "lora_B", "hada_w1", "hada_w
 _DOWN_MARKS = ("lora_down", "lora_A", "hada_w1_b", "hada_w2_b")
 _CONTEXT_FAMILY = {768: "sd15", 1024: "sd2", 2048: "sdxl", 1280: "sdxl"}    # width of the text conditioning
 _CHECKPOINT_PARTS = ("first_stage_model.", "vae.", "cond_stage_model.", "conditioner.", "text_encoders.")
-_DIFFUSION_PREFIXES = ("model.diffusion_model.", "diffusion_model.", "net.", "")
+_DIFFUSION_PREFIXES = ("model.diffusion_model.", "diffusion_model.", "net.", "model.model.", "")
 # MOSS-Image's blocks: layers.<n>.proj.<q|k|v|qkv|o|ffn_up_gate|ffn_down>, in every LoRA spelling (dots or underscores)
 _MOSS_BLOCK = re.compile(r"(?:^|[._])layers[._]\d+[._]proj[._]")
 
@@ -138,8 +138,19 @@ def _diffusion_family(stripped, tensors, prefix):
            ("down_blocks" in heads and "up_blocks" in heads and "conv_in" in heads)
     if unet:
         return _CONTEXT_FAMILY.get(context, UNKNOWN)
+    # the marks ComfyUI's model detection reads (comfy/model_detection.py)
     if "shared_block_modulation" in heads and moss_ffn:
-        return "moss_image"     # the marks ComfyUI's model detection reads
+        return "moss_image"
+    if "content_mode_blocks" in heads:
+        return "flux3"          # before Flux.1's test: Flux.3 has single_blocks too
+    if "video_patch_proj" in heads and "condition_proj" in heads:
+        return "minimax_h3"
+    if "genre_embedder" in heads or "encoder.lyric_encoder" in heads:
+        return "ace_step"
+    if "vae2llm" in heads and "llm2vae" in heads:
+        return "yue"
+    if "transformer.rotary_pos_emb" in heads and "to_global_embed" in heads:
+        return "stable_audio"
     if "double_blocks" in heads or "single_blocks" in heads:
         if "double_stream_modulation_img" in heads:
             return "flux2"
@@ -149,7 +160,13 @@ def _diffusion_family(stripped, tensors, prefix):
             return "chroma"
         return "flux"
     if "noise_refiner" in heads and "context_refiner" in heads:
-        return "zimage" if ("x_pad_token" in heads or "cap_pad_token" in heads) else "lumina2"
+        if "x_pad_token" in heads or "cap_pad_token" in heads:
+            return "zimage"
+        # Ming-Image: Z-Image's width without its learned pad tokens (nor the decoder some Z-Image files carry)
+        width = _shape(tensors, prefix + "cap_embedder.1.weight")
+        if "__ming_image__" in heads or (width[:1] == [3840] and "dec_net" not in heads):
+            return "ming_image"
+        return "lumina2"
     if "txtfusion" in heads:
         return "krea2"
     if cosmos_like:

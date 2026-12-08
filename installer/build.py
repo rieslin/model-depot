@@ -263,11 +263,32 @@ def stage_workflows(s):
         % (len(official), len(extra), renamed))
 
 
+def norm_names():
+    """{official file name: the name ComfyUI lists it by on Windows once the folder norm has placed it}: a file the
+    companions list puts in a sub-folder (the prompt enhancers, in text_encoders\\pe) is "pe\\<name>"; an official
+    diffusion model or LoRA of a base model is in that base model's sub-folder ("moss\\<name>", the families catalog's
+    folder; the types are advanced downloads.family_folder_types)."""
+    def load(*parts):
+        with open(os.path.join(REPO, "depot", *parts), encoding="utf-8") as f:
+            return json.load(f)
+    rows = load("companions.json")["files"]
+    fams = load("catalog", "families.json")["families"]
+    downloads = load("advanced.json")["downloads"]
+    types = set(downloads["family_folder_types"]["value"])
+    upscalers = set(downloads["upscale_families"]["value"])
+    moved = {}
+    for r in rows:
+        if r.get("subfolder"):
+            moved[r["name"]] = r["subfolder"] + "\\" + r["name"]
+    for r in rows:
+        if r["name"] not in moved and r["directory"] in types and r["family"] in fams and r["family"] not in upscalers:
+            moved[r["name"]] = (fams[r["family"]].get("folder") or r["family"]) + "\\" + r["name"]
+    return moved
+
+
 def place_by_norm(path):
-    """Point a workflow at the folder norm: a file the companions list puts in a sub-folder (the prompt enhancers, in
-    text_encoders\\pe) is named as ComfyUI lists it on Windows, "pe\\<name>". Returns the references changed."""
-    with open(os.path.join(REPO, "depot", "companions.json"), encoding="utf-8") as f:
-        moved = {r["name"]: r["subfolder"] + "\\" + r["name"] for r in json.load(f)["files"] if r.get("subfolder")}
+    """Point a workflow at the folder norm (norm_names). Returns the references changed."""
+    moved = norm_names()
     with open(path, encoding="utf-8") as f:
         doc = json.load(f)
     changed = [0]

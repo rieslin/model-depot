@@ -5,7 +5,7 @@ A file is placed by its fingerprint, or by its exact size before it has one, nev
 import json
 import os
 
-from . import folders
+from . import families, folders
 
 _PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "companions.json")
 _table = None
@@ -22,6 +22,15 @@ def table():
 def known(sha256):
     """True for the fingerprint of a file on the list (an official file, whatever civitai knows of it)."""
     return bool(sha256) and any(row["sha256"] == sha256 for row in table()["files"])
+
+
+def used_by(sha256):
+    """The base-model families the list names for a file, by its fingerprint, in the list's order: several for a file
+    they share (Krea 2 and Anima's VAE). Only families of the families catalog ([] for an upscaler of its own)."""
+    if not sha256:
+        return []
+    known = families.table()
+    return list(dict.fromkeys(row["family"] for row in table()["files"] if row["sha256"] == sha256 and row["family"] in known))
 
 
 def match(comfy_type, sha256=None, size=None):
@@ -57,9 +66,14 @@ def family(comfy_type, sha256=None, size=None):
 
 
 def norm_folder(cfg, path):
-    """True for a norm sub-folder directly in a settings folder (text_encoders\\pe), which may be made on demand."""
+    """True for a norm sub-folder directly in a settings folder, which may be made on demand: one the list names
+    (text_encoders\\pe), or a base model's in a folder of a type placed per base model (diffusion_models\\moss)."""
     path = os.path.normpath(str(path or ""))
     parent = os.path.dirname(path)
     root = folders.owning_root(cfg, parent)
+    if not root or os.path.normcase(root["path"]) != os.path.normcase(parent):
+        return False
     names = {row["subfolder"].lower() for row in table()["files"] if row.get("subfolder")}
-    return bool(root) and os.path.normcase(root["path"]) == os.path.normcase(parent) and os.path.basename(path).lower() in names
+    if set(root.get("comfy_types") or ()) & folders.family_types():
+        names |= folders.family_folder_names()
+    return os.path.basename(path).lower() in names

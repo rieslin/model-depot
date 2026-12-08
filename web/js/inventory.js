@@ -5,6 +5,7 @@ import { h, clear, fill, formatBytes, formatDuration } from './dom.js';
 import { t, locale, joinList } from './i18n.js';
 import { pageSetting, serverState } from './ui.js';
 import { editOnOpen } from './dossier.js';
+import { familyName } from './families.js';
 
 const STATUS_KEYS = { civitai: 'inv.status_civitai', huggingface: 'inv.status_huggingface', linked: 'inv.status_linked',
   local: 'inv.status_local', no_check: 'inv.status_no_check', unidentified: 'inv.status_unidentified',
@@ -317,7 +318,8 @@ export function renderInventory(root) {
         onclick: can ? (e) => { if (e.target.closest('a')) return; view.open = open ? null : f.sha256; drawTable(); } : null },
         h('td', { class: 'path' }, f.name, f.shadowed ? h('span', { class: 'warn' }, ' ' + t('inv.shadowed')) : null),
         h('td', null, t('kind.' + f.kind), h('div', { class: 'dim' }, f.comfy_type)),
-        h('td', null, f.family === 'unknown' ? '' : f.family, f.base_model ? h('div', { class: 'dim' }, f.base_model) : null),
+        h('td', null, f.family !== 'unknown' ? f.family : joinList((f.used_by || []).map(familyName)),
+          f.base_model ? h('div', { class: 'dim' }, f.base_model) : null),
         h('td', { class: 'num' }, formatBytes(f.bytes)),
         h('td', { class: STATUS_CLASS[f.status] || null }, t(STATUS_KEYS[f.status]), f.error ? h('div', null, f.error) : null),
         h('td', null, modelCell(f)),
